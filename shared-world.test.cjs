@@ -1,19 +1,24 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {handle}=require('./world-server.cjs');
+const {handle,exportState,importState,adminAction}=require('./world-server.cjs');
 
 test('shared world coordinates players, traffic, vehicles, officers and revives',()=>{
- const join=(slot,token,x,z=0)=>handle({op:'join',slot,token,pose:{x,z,altitude:0}});
- const sync=(slot,token,pose,events=[],traffic=null)=>handle({op:'sync',slot,token,pose:{x:0,z:0,altitude:0,...pose},events,traffic});
+ const join=(slot,token,x,z=0,playerId)=>handle({op:'join',slot,token,playerId,pose:{x,z,pid:token,altitude:0}});
+ const sync=(slot,token,pose,events=[],traffic=null,crowd=null)=>handle({op:'sync',slot,token,pose:{x:0,z:0,pid:token,altitude:0,...pose},events,traffic,crowd});
  join(0,'first',0);join(1,'second',1);
  assert.throws(()=>join(0,'duplicate',0),/already/);
- let s=sync(0,'first',{},[],[[1,2,0,7,0,0]]);
+ let s=sync(0,'first',{},[],[[1,2,0,7,0,0]],[[5,6,1]]);
  assert.equal(s.trafficLeader,0);
+ assert.deepEqual(s.crowd[0],[5,6,1]);
+ s=sync(0,'first',{active:false});assert.equal(s.trafficLeader,1);
+ s=sync(0,'first',{active:true});assert.equal(s.trafficLeader,0);
  s=sync(1,'second',{x:1,riding:true},[{id:'traffic-impact',type:'traffic_hit',value:0,index:10}]);
  assert.equal(s.traffic[0].condition,82);
  s=sync(0,'first',{},[],[[2,2,0,7,0,1]]);
  assert.equal(s.traffic[0].condition,82);
+ s=sync(1,'second',{},[],[[100,100,0,0,0,0]],[[50,60,0]]);
+ assert.equal(s.traffic[0].x,2);assert.deepEqual(s.crowd[0],[5,6,1]);
  s=sync(0,'first',{x:-1.8,z:-1.91},[{id:'board',type:'board',value:0,index:0}]);
  assert.equal(s.bikes[0].driver,0);
  s=sync(0,'first',{x:5,z:0,vehicle:0,yaw:Math.PI,fuel:85,condition:60});
@@ -27,4 +32,19 @@ test('shared world coordinates players, traffic, vehicles, officers and revives'
  assert.equal(s.impacts.find(h=>h.target==='a1').hp,4);
  handle({op:'leave',slot:0,token:'first'});
  s=handle({op:'world'});assert.equal(s.trafficLeader,1);assert.equal(s.bikes[0].driver,null);
+ const id='a'.repeat(32),other='b'.repeat(32);
+ join(0,'returning',0,0,id);
+ handle({op:'sync',slot:0,token:'returning',pose:{x:0,z:0},save:{x:12,z:5},events:[]});
+ handle({op:'leave',slot:0,token:'returning'});
+ s=join(0,'stranger',0,0,other);assert.equal(s.progress,null);
+ handle({op:'leave',slot:0,token:'stranger'});
+ s=join(0,'returning-again',0,0,id);assert.equal(s.progress.x,12);
+ assert.throws(()=>adminAction({slot:0,token:'wrong',target:1,action:'heal'}),/Join the game/);
+ adminAction({slot:0,token:'returning-again',target:1,action:'knockdown'});
+ s=sync(1,'second',{x:1});assert.equal(s.impacts.find(h=>h.target==='a1').hp,0);
+ adminAction({slot:0,token:'returning-again',target:1,action:'cash'});
+ s=sync(1,'second',{x:1});assert(s.events.some(e=>e.kind==='admin_command'&&e.recipient===1&&e.recipientPid==='second'&&e.detail==='cash'));
+ const saved=JSON.parse(JSON.stringify(exportState()));importState(saved);
+ assert.equal(exportState().progress.find(([key])=>key===id+':0')[1].x,12);
+ assert(exportState().bikes.every(b=>b.driver===null&&b.passenger===null));
 });

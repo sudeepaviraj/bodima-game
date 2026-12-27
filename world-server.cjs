@@ -1,9 +1,12 @@
 'use strict';
 // One shared world per server process. This implementation is memory-only.
-const rules = require('./rules.js?v=valley13g');
+const rules = require('./rules.js');
 const code = '0000000000000001';
-const world = {created:Date.now(),players:new Map(),signals:[],events:[],eventId:0,signalId:0,lights:247,shutter:true,yard:false,checkpoint:0,saved:0,saver:null,progress:new Map(),impacts:new Map(),seen:new Map(),traffic:[],bikes:rules.bikes.map(([name,x,z,yaw],num)=>({num,x,z,yaw,driver:null,passenger:null,fuel:100,condition:100}))};
-const leader=()=>[...world.players.keys()].sort((a,b)=>a-b)[0]??null;
+const world = {created:Date.now(),players:new Map(),signals:[],events:[],eventId:0,signalId:0,lights:247,shutter:true,yard:false,checkpoint:0,saved:0,saver:null,progress:new Map(),impacts:new Map(),seen:new Map(),traffic:[],trafficAt:0,crowd:[],bikes:rules.bikes.map(([name,x,z,yaw],num)=>({num,x,z,yaw,driver:null,passenger:null,fuel:100,condition:100}))};
+const leader=()=>{
+ const players=[...world.players].sort((a,b)=>a[0]-b[0]);
+ return (players.find(([,p])=>p.pose.active!==false)||players[0])?.[0]??null
+};
 function release(slot){
  world.players.delete(slot);
  for(const b of world.bikes){if(b.driver===slot){b.driver=null;b.passenger=null}else if(b.passenger===slot)b.passenger=null}
@@ -17,7 +20,7 @@ function prune(now){
 }
 function state(slot,after=0,cursor=0){
  const now=Date.now();
- return {code,created:world.created,now,slots:[...world.players.keys()],players:[...world.players].map(([slot,p])=>({slot,pose:p.pose,seen:p.seen})).sort((a,b)=>a.slot-b.slot),trafficLeader:leader(),traffic:world.traffic,lights:world.lights,shutter:world.shutter,yard:world.yard,bikes:world.bikes,impacts:[...world.impacts.values()],progress:world.progress.get(slot)||null,checkpoint:world.checkpoint,saver:world.saver,saved:world.saved,events:world.events.filter(e=>e.id>cursor),signals:world.signals.filter(s=>s.to===slot&&s.sent>after)}
+ return {code,created:world.created,now,slots:[...world.players.keys()],players:[...world.players].map(([slot,p])=>({slot,pose:p.pose,seen:p.seen})).sort((a,b)=>a.slot-b.slot),trafficLeader:leader(),traffic:world.traffic,trafficAt:world.trafficAt,crowd:world.crowd,lights:world.lights,shutter:world.shutter,yard:world.yard,bikes:world.bikes,impacts:[...world.impacts.values()],progress:world.progress.get(world.players.get(slot)?.progressKey??slot)||null,checkpoint:world.checkpoint,saver:world.saver,saved:world.saved,events:world.events.filter(e=>e.id>cursor),signals:world.signals.filter(s=>s.to===slot&&s.sent>after)}
 }
 function event(slot,e,now){
  if(!e||typeof e.id!=='string'||world.seen.has(e.id))return;
@@ -77,11 +80,12 @@ function handle(body){
  if(!Number.isInteger(slot)||slot<0||slot>8||typeof body.token!=='string'||body.token.length>128)throw Object.assign(new Error('Invalid player.'),{status:400});
  if(body.op==='join'){
   if(world.players.has(slot))throw Object.assign(new Error('Character already in use.'),{status:409});
-  world.players.set(slot,{token:body.token,pose:{x:0,z:0,yaw:0,altitude:0,jump:0,bank:0,slope:0,pitch:0,walk:0,step:0,spin:0,...body.pose},seen:now});return state(slot)
+  const progressKey=typeof body.playerId==='string'&&/^[a-f0-9]{32}$/.test(body.playerId)?body.playerId+':'+slot:slot;
+  world.players.set(slot,{token:body.token,progressKey,pose:{x:0,z:0,yaw:0,altitude:0,jump:0,bank:0,slope:0,pitch:0,walk:0,step:0,spin:0,...body.pose},seen:now});return state(slot)
  }
  const player=world.players.get(slot);
  if(!player||player.token!==body.token)throw Object.assign(new Error('Your connection expired. Reconnect to continue.'),{status:409});
- if(body.op==='leave'){if(body.save)world.progress.set(slot,body.save);release(slot);return {ok:true}}
+ if(body.op==='leave'){if(body.save)world.progress.set(player.progressKey,body.save);release(slot);return {ok:true}}
  player.seen=now;
  if(body.op==='signal'){
   if(Number.isInteger(body.to)&&typeof body.msg==='string'&&body.msg.length<16000)world.signals.push({sender:slot,to:body.to,msg:body.msg,sent:++world.signalId,time:now});
@@ -95,15 +99,48 @@ function handle(body){
   driven.fuel=Math.max(0,Math.min(100,body.pose.fuel));driven.condition=Math.max(0,Math.min(100,body.pose.condition))
  }
  if(slot===leader()&&Array.isArray(body.traffic)&&body.traffic.length<=1000){
+  world.trafficAt=now;
   for(let i=0;i<body.traffic.length;i++){
    const row=body.traffic[i];if(!Array.isArray(row)||row.length!==6||!row.every(Number.isFinite))continue;
    const old=world.traffic[i]||{condition:100,stoppedUntil:0};
    Object.assign(old,{x:row[0],z:row[1],yaw:row[2],vx:row[3],vz:row[4],phaseDelay:row[5]});world.traffic[i]=old
   }
  }
- if(body.save)world.progress.set(slot,body.save);
+ if(slot===leader()&&Array.isArray(body.crowd)&&body.crowd.length<=2000){
+  for(let i=0;i<body.crowd.length;i++){
+   const row=body.crowd[i];if(Array.isArray(row)&&row.length===3&&row.every(Number.isFinite))world.crowd[i]=row
+  }
+ }
+ if(body.save)world.progress.set(player.progressKey,body.save);
  if(body.checkpoint){world.saved=now;world.saver=slot;world.checkpoint++}
  for(const e of (Array.isArray(body.events)?body.events:[]).slice(0,6))event(slot,e,now);
  return state(slot,Number(body.after)||0,Number(body.cursor)||0)
 }
-module.exports={handle};
+function exportState(){
+ return {version:1,created:world.created,lights:world.lights,shutter:world.shutter,yard:world.yard,bikes:world.bikes.map(b=>({...b,driver:null,passenger:null})),traffic:world.traffic,trafficAt:world.trafficAt,crowd:world.crowd,progress:[...world.progress],checkpoint:world.checkpoint,saver:world.saver,saved:world.saved}
+}
+function importState(data){
+ if(!data||data.version!==1||!Array.isArray(data.bikes)||!Array.isArray(data.progress)||!Number.isFinite(data.created))throw new Error('Invalid saved world');
+ for(const key of ['created','lights','shutter','yard','trafficAt','checkpoint','saver','saved'])if(data[key]!==undefined)world[key]=data[key];
+ world.bikes=data.bikes.map(b=>({...b,driver:null,passenger:null}));
+ world.traffic=Array.isArray(data.traffic)?data.traffic:[];world.crowd=Array.isArray(data.crowd)?data.crowd:[];world.progress=new Map(data.progress)
+}
+function adminAction({slot,token,action,target=slot}){
+ const player=world.players.get(slot);
+ if(!player||player.token!==token)throw Object.assign(new Error('Join the game first.'),{status:401});
+ if(!Number.isInteger(target)||!world.players.has(target))throw Object.assign(new Error('That player is no longer online.'),{status:409});
+ const actions=['heal','knockdown','release','fuel','cash','weapons','wanted','clear_wanted','boarding','hospital','police','bay','city','lights_on','lights_off','open_gates','status'];
+ if(!actions.includes(action))throw Object.assign(new Error('Unknown debug action.'),{status:400});
+ if(action==='heal'||action==='release')world.impacts.set('a'+target,{target:'a'+target,hp:4,seen:Date.now(),source:null});
+ if(action==='knockdown')world.impacts.set('a'+target,{target:'a'+target,hp:0,seen:Date.now(),source:null});
+ if(action==='fuel'){
+  const bike=world.bikes.find(v=>v.driver===target);if(!bike)throw Object.assign(new Error('That player must be driving a vehicle.'),{status:409});
+  bike.fuel=bike.condition=100
+ }
+ if(action==='lights_on')world.lights=255;
+ if(action==='lights_off')world.lights=0;
+ if(action==='open_gates'){world.yard=true;world.shutter=true}
+ if(target!==slot&&!['status','lights_on','lights_off','open_gates','knockdown'].includes(action))world.events.push({id:++world.eventId,kind:'admin_command',slot,recipient:target,recipientPid:world.players.get(target).pose.pid,detail:action,sent:Date.now()});
+ return {ok:true,players:world.players.size,slot,target,trafficLeader:leader(),traffic:world.traffic.length}
+}
+module.exports={handle,exportState,importState,adminAction};
