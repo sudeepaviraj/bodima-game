@@ -51,7 +51,7 @@ function houseLife({T,scene,people,group,rig,ell,rod,cyl,box,tor,torso,head,mug,
    sides.push({s,thigh,shin,foot,sleeve,fore,hand})
   }
   hit(root,0,1,0,.442,'Studying',people[id][6]);
-  const target=targets[targets.length-1],a={id,root,body,neck,sides,target,shirt,skin,zone:0};
+  const target=targets[targets.length-1],a={id,root,body,neck,sides,target,shirt,short,skin,zone:0};
   target.actor=a;root.userData.actor=a;actors.push(a);
   return a
  }
@@ -460,7 +460,7 @@ function houseLife({T,scene,people,group,rig,ell,rod,cyl,box,tor,torso,head,mug,
  const occupied=a=>a.dead||a===control.actor||control.peers?.has(a.id);
  function controlled(a,now,c=control){
   const p=blank([c.x,c.z,c.yaw]),u=max(0,now-c.since),k=c.action;
-  p.stand=1;p.player=true;p.jump=c.jump||0;p.weapon=!k&&c.weapon;p.eat=!k&&c.snack>now?(c.snack-now)/1.55:0;p.passenger=c.passenger;p.looking=c.action?null:c.pitch;p.lean=.02*sin(now*1.3);
+  p.stand=1;p.player=true;p.jump=c.jump||0;p.weapon=!k&&c.weapon;p.eat=!k&&c.snack>now?(c.snack-now)/1.55:0;p.passenger=c.passenger;p.seat=c.seat;p.vehicle=c.vehicle;p.looking=c.action?null:c.pitch;p.lean=.02*sin(now*1.3);
 
   const label=options(a.id).find(r=>r[0]===k);
   task(a,label?label[1]:c.walk?'Walking':'Free time','');
@@ -558,7 +558,12 @@ function houseLife({T,scene,people,group,rig,ell,rod,cyl,box,tor,torso,head,mug,
   const gait=p.walk,phase=p.step,tilt=mix(.13,.027,S)+p.lean-.15*p.stretch-1.646*L-.214*B*(1-L)+.25*p.squat+.06*p.stir;
   const hip=p.nap?.237:.551-.32*p.squat+.326*S-.222*B+.013*gait*cos(2*phase)+.004*sin(1.7*t+id);
   root.position.set(p.x,hip+(p.altitude||0)+(p.jump||0),p.z);root.rotation.set(p.slope||0,p.yaw,p.bank||0,'YXZ');
-  if(p.bike)root.position.add(v(0,hip,p.passenger?-.635:-.104).applyEuler(root.rotation)).y-=hip;
+  if(p.bike){
+   const tuk=p.vehicle>=8&&p.vehicle<=10,car=p.vehicle>=16;
+   const lateral=car?(p.passenger?-.37:.37):tuk&&p.passenger?[0,-.42,.42][p.seat||0]:0;
+   const depth=car?.22:tuk?(p.passenger?-.57:.32):p.passenger?-.635:-.104;
+   root.position.add(v(lateral,hip-(car?.34:tuk?.065:0),depth).applyEuler(root.rotation)).y-=hip
+  }
   body.rotation.set(tilt+.018*sin(t*1.57+id),-.063*gait*sin(phase),.037*gait*cos(phase));
   const elapsed=(control.animTime??0)-(a.strike??-1000);
   const jab=elapsed>=0&&elapsed<.42?sin(Math.PI*Math.pow(elapsed/.42,.7)):0;

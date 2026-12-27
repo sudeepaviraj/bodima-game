@@ -8,7 +8,8 @@ function valleyRooms({$,life,ctrl,choose,page,openPanel,show,takeOver,spawn,pose
  let token=newId(),code='',generation=0,timer,pending=false,playing=false,ended=false,joining=false,slots=[],cursor=0,next=[],early=false;
  let epoch=0,delay=260,failures=0;
  const pid=newId(),direct=directRoom({peers,request,connection,pose,pid,$,show});
- let manual=false,savedAt=0,checkpoint=0;
+ let manual=false,savedAt=0,checkpoint=0,revision=0,stored=0;
+ function persist(){revision++;nudge()}
  function save(){if(playing){manual=true;$('saveRoom').textContent='Saving…';nudge()}}
  $('saveRoom').onclick=save;
  const clock=()=>Math.max(0,(performance.now()-epoch)/1000);
@@ -84,7 +85,7 @@ function valleyRooms({$,life,ctrl,choose,page,openPanel,show,takeOver,spawn,pose
     if(!first)show(actors[s.slot].name+' joined');changed=true
    }else if(s.seen!==prev.seen){
     prev.pid=q.pid;prev.seen=s.seen;
-    if(stamp-prev.fast<390){for(const k of ['vehicle','passenger','action','pursuit','policeFoot','crashed','riding','outside','cat','since','snack','weapon'])prev.sample[k]=q[k];continue}
+    if(stamp-prev.fast<390){for(const k of ['vehicle','passenger','seat','outfit','action','pursuit','policeFoot','crashed','riding','outside','cat','since','snack','weapon'])prev.sample[k]=q[k];continue}
     const age=Math.max(.04,(s.seen-prev.sample.received)/1000||.1),prevQ=prev.sample;
     const vx=(q.x-prevQ.x)/age,vz=(q.z-prevQ.z)/age;
     if(!q.action&&Math.hypot(vx,vz)<(q.riding?25:7)){q.vx=vx;q.vz=vz}
@@ -113,7 +114,7 @@ function valleyRooms({$,life,ctrl,choose,page,openPanel,show,takeOver,spawn,pose
     const v=key==='x'?q.vx:key==='z'?q.vz:0;
     c[key]+=(q[key]+(v&&(!c.fast||now-c.fast>=390)?v*Math.min(.13,(now-c.at)/1000):0)-c[key])*u
    }
-   for(const key of ['outside','pursuit','policeFoot','crashed','riding','passenger','vehicle','weapon','snack','action','since','cat'])c[key]=q[key];
+   for(const key of ['outside','pursuit','policeFoot','crashed','riding','passenger','seat','outfit','vehicle','weapon','snack','action','since','cat'])c[key]=q[key];
    c.step=q.step+Math.min(410,now-c.at)*.009*c.walk;
    if(now-c.at>1300)c.walk=0
   }
@@ -132,9 +133,9 @@ function valleyRooms({$,life,ctrl,choose,page,openPanel,show,takeOver,spawn,pose
   pending=true;early=false;
   const events=next.slice(0,6),start=performance.now();
   try{
-   const saving=manual||start-savedAt>10000||!savedAt;
+   const version=revision,saving=manual||version!==stored||start-savedAt>10000||!savedAt;
    const data=await request({...connection('sync'),checkpoint:manual,after:direct.after,pose:{...pose(),pid},traffic:ctrl.trafficMaster?trafficSnapshot():null,crowd:ctrl.trafficMaster?crowdSnapshot():null,cursor,events,save:saving?progress():null});
-   if(saving){savedAt=start;if(manual&&data.saver===ctrl.actor.id&&data.checkpoint!==checkpoint){manual=false;$('saveRoom').textContent='Save world';show('World checkpoint updated.')}}
+   if(saving){stored=version;savedAt=start;if(manual&&data.saver===ctrl.actor.id&&data.checkpoint!==checkpoint){manual=false;$('saveRoom').textContent='Save world';show('World checkpoint updated.')}}
    if(!playing)return;
    next.splice(0,events.length);apply(data,false);
    if(failures){$('party').classList.remove('retry');$('roomStatus').textContent='';show('Back online');failures=0}
@@ -200,6 +201,6 @@ function valleyRooms({$,life,ctrl,choose,page,openPanel,show,takeOver,spawn,pose
   const data=await res.json();if(!res.ok)throw new Error(data.error||'Admin action failed.');
   nudge();return data
  }
- return {get code(){return code},get choosing(){return !playing},get playing(){return playing},get ended(){return ended},clock,picker,panel,pick,save,send,nudge,interpolate,
+ return {get code(){return code},get choosing(){return !playing},get playing(){return playing},get ended(){return ended},clock,picker,panel,pick,save,persist,send,nudge,interpolate,
   adminAction,start(){choose();refreshWorld()}}
 }

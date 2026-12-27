@@ -27,11 +27,39 @@ Snapshots are written after changes with a short delay, so a sudden failure can
 lose recent updates. The current traffic simulation is led by a connected client,
 which can pause or temporarily lose authority during a connection interruption.
 
-Run the server and persistence checks with:
+## Driving and work
 
-```
-node --test shared-world.test.cjs world-persistence.test.cjs
-```
+Press **I** and open **Work & vehicles** to locate a free three-wheeler, find your
+starter bike, track a shop, find Valley Motors, or start a paid route. Each
+character has one free bike. A purchase saves the key to that vehicle for that
+character. Its position and seats are shared with other players in the world.
+
+| Key | Action |
+| --- | --- |
+| E | Ride, park, interact, or deliver a parcel to the named customer |
+| Q | Choose a fare while stopped in a three-wheeler at a T marker |
+| Space | Brake and hold still for 2.5 seconds at a roadside check |
+| L / H | Toggle headlights or sound the horn while driving |
+| J | Track your starter bike on foot |
+| M | Track a location or travel back to the boarding |
+| I | Change outfit inside the boarding or service a vehicle at a fuel station |
+| V / B | Toggle game sound or Sinhala dialogue |
+
+A fare uses up to three free rear seats. Stop within eight metres of the marked
+destination to collect. Parking ends the fare without payment. The first
+checkpoint offense earns one warning per character. After that, ignoring a
+stop starts a pursuit and carrying weed through a search leads to custody.
+
+## Testing
+
+Run all checks from the project folder with `node --test`. The valley test
+uses the game geometry and traffic simulator with canvas text drawing stubbed.
+
+For a private, temporary game, run `node playtest.cjs` and open
+[the local playtest](http://127.0.0.1:4188/). Join a character in a fresh
+world and select **Run scenarios**. The scenarios move the player and change
+the test wallet. The private server injects these controls into its own page
+only. Restart it between runs to reset the test world.
 
 ## Admin debugging
 

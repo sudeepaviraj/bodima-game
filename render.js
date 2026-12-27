@@ -24,17 +24,18 @@ function renderHouse(T,canvas,model,lights,bytes,terrain){
   if(!changesOnly)dirty=true;
   for(let q of list){
    if(!q.house)continue;
-   if(changesOnly&&(!q.actor||q.lastZone===q.actor.zone))continue;
-   if(q.actor)q.lastZone=q.actor.zone;
+   if(changesOnly&&(!q.actor||q.lastZone===q.actor.zone&&q.lastOutfit===q.actor.outfit))continue;
+   if(q.actor){q.lastZone=q.actor.zone;q.lastOutfit=q.actor.outfit}
+   const style=q.actor?.outfit&&valleyRules.outfits[q.actor.outfit],shirt=parseInt(q.actor?.shirt,16),short=parseInt(q.actor?.short,16);
    const c=q.colors,night=q.night??=new Uint8Array(c.length);q.lastPaint=-1;
    const outdoor=q.actor?.zone===7;
    for(let i=0,k=q.start;i<c.length;i+=3,k+=7){
     let j=k+(lights[q.actor?q.actor.zone:bytes[k+6]]?3:0);
-    const k0=i/3,code=q.codes[k0],window=q.dynamic?.456:q.skyLight[k0]/255;
+    const k0=i/3,original=q.codes[k0]&0xffffff,code=style?(original===shirt||q.actor.id===2&&original===0x158fda?style[1]:original===short?style[2]:original):original,window=q.dynamic?.456:q.skyLight[k0]/255;
     const lit=lights[q.actor?q.actor.zone:bytes[k+6]];
     const facing=.94+.15*q.norm[i]+.22*q.norm[i+1]-.085*q.norm[i+2];
     for(let a=0;a<3;a++){
-     const base=code>>(16-a*8)&255, indoor=bytes[j+a];
+     const base=code>>(16-a*8)&255, indoor=code===original?bytes[j+a]:base*(lit?.78:.32);
      night[i+a]=outdoor?Math.min(255,base*facing*[.55,.59,.72][a]+8):indoor;
      c[i+a]=Math.min(255,outdoor?base*facing+4:indoor+(255-indoor)*window*(lit?.34:.94)*base/255*[1,.973,.932][a])
     }

@@ -6,7 +6,7 @@ const world = require('./world-server.cjs');
 const {createPersistence}=require('./world-persistence.cjs');
 const {createAdminAuth}=require('./admin-auth.cjs');
 const root = __dirname;
-const types = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.jpg':'image/jpeg'};
+const types = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.jpg':'image/jpeg','.wav':'audio/wav'};
 let persistence=null,redis=null;
 const admin=createAdminAuth(process.env.ADMIN_PASSWORD);
 const server=http.createServer((req,res)=>{
@@ -45,7 +45,7 @@ const server=http.createServer((req,res)=>{
   catch { res.writeHead(400).end(); return; }
   const file = path.resolve(root, '.' + name);
   if (!file.startsWith(root + path.sep)) { res.writeHead(403).end(); return; }
-  if(name.slice(1).includes('/')||!['.html','.js','.css','.svg','.jpg','.bin'].includes(path.extname(file))||name.split('/').some(part=>part.startsWith('.'))){res.writeHead(404).end('Not found');return}
+  if(name.slice(1).includes('/')||!['.html','.js','.css','.svg','.jpg','.bin','.wav'].includes(path.extname(file))||name.split('/').some(part=>part.startsWith('.'))){res.writeHead(404).end('Not found');return}
   fs.readFile(file,(err,data)=>{
     if(err){res.writeHead(404).end('Not found');return}
     res.writeHead(200,{'Content-Type':types[path.extname(file)] || 'application/octet-stream','Cache-Control':'no-store'});res.end(data)

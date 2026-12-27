@@ -10,7 +10,7 @@ function makeWallet(storage,spots){
  const key='boarding-after-hours.wallet.v1.';
  const profiles=new Map();
  let player=null,account=null,local=!!storage;
- const fresh=()=>({mapVersion:11,guns:0,ammo:0,cash:5000,fare:500,hunger:100,stock:[0,0,0],deals:0,sold:0,margin:0,rep:0,upgrades:0,orders:{},log:[],items:{},parcel:-1,goal:null,visited:[],bonus:false});
+ const fresh=()=>({mapVersion:11,owned:[],warned:false,outfit:0,previous:{},guns:0,ammo:0,cash:5000,fare:500,hunger:100,stock:[0,0,0],deals:0,sold:0,margin:0,rep:0,upgrades:0,orders:{},log:[],items:{},parcel:-1,parcelPerson:null,goal:null,visited:[],bonus:false});
  const int=(x,n=0)=>Number.isSafeInteger(x)&&x>=0?x:n;
  function load(id){
   let d=fresh();
@@ -20,9 +20,14 @@ function makeWallet(storage,spots){
    if(!u)return d;
    for(let k of ['guns','ammo','cash','deals','sold','margin','rep','upgrades'])d[k]=int(u[k],d[k]);
    if(Number.isSafeInteger(u.cash))d.cash=u.cash;d.fare=int(u.fare,500);d.hunger=Number.isFinite(u.hunger)?Math.max(0,Math.min(100,u.hunger)):100;
+   d.owned=Array.isArray(u.owned)?[...new Set(u.owned.filter(v=>Number.isInteger(v)&&rules.prices[v]))]:[];
+   d.warned=u.warned===true;
+   d.outfit=rules.outfits[int(u.outfit)]?int(u.outfit):0;
+   for(let i=0;i<60;i++)if(Number.isInteger(u.previous?.[i]))d.previous[i]=u.previous[i];
    d.upgrades=Math.min(2,d.upgrades);
    d.stock=d.stock.map((v,i)=>Math.min(14,int(u.stock?.[i])));
    d.parcel=Number.isInteger(u.parcel)?u.parcel:-1;
+   d.parcelPerson=Number.isInteger(u.parcelPerson)&&u.parcelPerson>=0?u.parcelPerson:null;
    d.goal=spots[u.goal]?u.goal:null;
    d.log=Array.isArray(u.log)?u.log.filter(l=>typeof l?.name==='string'&&Number.isSafeInteger(l.amount)).slice(0,24):[];
    d.visited=Array.isArray(u.visited)?u.visited.filter(i=>spots[i]&&i>0):[];
@@ -120,9 +125,9 @@ function makeWallet(storage,spots){
   if(!rules.guns[id-1]||!(account.guns&id)||account.ammo<=0)return false;
   account.ammo--;save();return true
  }
- function courier(index,fare=500){
-  if(account.parcel===-1){account.parcel=index;account.fare=fare;account.goal=null}
-  else if(account.parcel===index){account.parcel=-1;add('Parcel delivered',account.fare)}
+ function courier(index,fare=500,person=null){
+  if(account.parcel===-1){account.parcel=index;account.parcelPerson=person;account.fare=fare;account.goal=null}
+  else if(account.parcel===index){account.parcel=-1;account.parcelPerson=null;add('Parcel delivered',account.fare)}
   else return false;
   save();return true
  }

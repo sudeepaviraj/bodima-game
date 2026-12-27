@@ -1,5 +1,5 @@
 "use strict";
-function townLife({plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile,roof,block,shade,tree,shrub,palm,road,blocks,trunks,surface,floorY,stores,animations,frame,bike,rr,rand,pick,tint,art}){
+function townLife({plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile,roof,block,shade,tree,shrub,palm,road,blocks,trunks,surface,floorY,stores,animations,frame,bike,fleet,rr,rand,pick,tint,art}){
  const {PI,sin,cos,abs,hypot,min,max,floor}=Math, tau=PI*2, M=T.Matrix4, V=T.Vector3;
  const ink=0x313043,cream=0xffefc3,wood=0x9b583b,red=0xdf5146,gold=0xffb835,green=0x18937c,blue=0x3085b3;
  const paints=[red,gold,green,blue,0xe07594,0x795294,0xef762e];
@@ -233,7 +233,7 @@ function townLife({plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile
    let [x,z,stop=0]=path[i],[u,v]=path[(i+1)%path.length],walk=hypot(x-u,z-v)/speed;
    legs.push({x,z,u,v,walk,stop,yaw:Math.atan2(u-x,v-z),start:total});total+=walk+stop
   }
-  const npc={name:names[i%names.length],line:pick(greetings),x:0,z:0,hidden:false,vendor};
+  const npc={role,name:names[i%names.length],line:pick(greetings),x:0,z:0,hidden:false,vendor};
   if(monk){npc.name='Monk';npc.role=role;npc.line='May your journey be peaceful.'}
   if(vendor==='music'){npc.name='Kasun';npc.line='This one’s for the night bus.'}
   if(vendor==='artist'){npc.name='Mali';npc.line='At sunset the lake turns pink for just a minute.'}
@@ -291,14 +291,14 @@ function townLife({plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile
    }
    x+=sideX;z+=sideZ;
    const shared=player.trafficMaster===false?player.sharedCrowd?.[npc.id]:null;
-   if(shared){x=shared[0];z=shared[1];yaw=shared[2]}
+   if(shared){const f=dt>0&&hypot(npc.x-shared[0],npc.z-shared[1])<6?1-Math.exp(-dt*16):1;x=npc.x+(shared[0]-npc.x)*f;z=npc.z+(shared[1]-npc.z)*f;yaw=shared[2]}
    if(npc.knocked&&Number.isFinite(npc.knockX)){x=npc.knockX;z=npc.knockZ}
    if(!vendor&&abs(x)<62&&z< -14&&z> -19)z=max(-17.14,z);
    npc.x=x;npc.z=z;npc.heading=yaw;
-   const dist=hypot(eye.x-x,eye.z-z),hidden=dist>49||night&&!npc.knocked&&!vendor&&i%3===0&&dist>29;
+   const dist=hypot(eye.x-x,eye.z-z),hidden=dist>(npc.student?65:92);
    if(parts[0].omit!==hidden)for(let q of parts)q.omit=hidden;
    npc.hidden=hidden;if(hidden)return;
-   let phase=(t+offset)*speed*5.88,r=vendor||npc.knocked?0:min(1,max(0,u*5),max(0,(e.walk-u)*5)),h=surface(x,z)+(vendor?.041:0);
+   let phase=(t+offset)*speed*5.88,r=vendor||npc.knocked?0:min(1,max(0,u*5),max(0,(e.walk-u)*5)),h=npc.student?(npc.upper?12.955:9.1):surface(x,z)+(vendor?.041:0);
    if(!vendor&&u<0&&z< -16&&z> -19)yaw=PI;
    if(talking){r=0;yaw=Math.atan2((player?.x??eye.x)-x,(player?.z??eye.z)-z)}
    if(heading===undefined||dt>.5)heading=yaw;
@@ -497,34 +497,36 @@ function townLife({plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile
    const vehicle={x:0,z:0,yaw:0,vx:0,vz:0,ready:false,condition:100,stoppedUntil:0,phaseDelay:0,lastTime:null,width:kind===4?1.34:kind===1||kind===2?2.21:1.86,length:kind===4?2.5:kind===1?8.1:kind===2?6.22:4.12};
    const vehicleId=trafficVehicles.length;
    trafficVehicles.push(vehicle);
-   traffic.push((t,eye,control)=>{
+   traffic.push((t,eye,control,obstacles)=>{
     if(control.trafficMaster===false){
      const shared=control.sharedTraffic?.[vehicleId];
-     if(!shared){vehicle.ready=false;draw(false);return}
+     if(!shared){draw(vehicle.ready,vehicle.x,vehicle.z,vehicle.yaw);return}
      const dt=vehicle.lastTime===null?0:max(0,min(.2,t-vehicle.lastTime));vehicle.lastTime=t;
      const age=min(.3,max(0,(performance.now()-(control.sharedTrafficAt||performance.now()))/1000));
      const x=shared.x+shared.vx*age,z=shared.z+shared.vz*age,u=1-Math.exp(-dt*10);
-     if(!vehicle.ready||hypot(vehicle.x-x,vehicle.z-z)>12){vehicle.x=x;vehicle.z=z;vehicle.yaw=shared.yaw}
+     if(!vehicle.ready||hypot(vehicle.x-x,vehicle.z-z)>12&&hypot(vehicle.x-eye.x,vehicle.z-eye.z)>200){vehicle.x=x;vehicle.z=z;vehicle.yaw=shared.yaw}
      else{vehicle.x+=(x-vehicle.x)*u;vehicle.z+=(z-vehicle.z)*u;vehicle.yaw+=Math.atan2(sin(shared.yaw-vehicle.yaw),cos(shared.yaw-vehicle.yaw))*u}
      vehicle.vx=shared.vx;vehicle.vz=shared.vz;vehicle.condition=shared.condition;vehicle.stoppedUntil=shared.stoppedUntil;vehicle.phaseDelay=shared.phaseDelay;vehicle.ready=true;
-     draw(hypot(vehicle.x-eye.x,vehicle.z-eye.z)<160,vehicle.x,vehicle.z,vehicle.yaw,100-vehicle.condition);return
+     draw(hypot(vehicle.x-eye.x,vehicle.z-eye.z)<235,vehicle.x,vehicle.z,vehicle.yaw,100-vehicle.condition);return
     }
-    const delta=vehicle.lastTime===null?0:max(0,min(.2,t-vehicle.lastTime));vehicle.lastTime=t;
-    const stopped=t<vehicle.stoppedUntil;
+    const gap=vehicle.lastTime===null?0:max(0,t-vehicle.lastTime),delta=min(.35,gap);
+    vehicle.phaseDelay+=gap-delta;vehicle.lastTime=t;
+    const stopped=t<vehicle.stoppedUntil||vehicle.condition<=0;
     if(stopped)vehicle.phaseDelay+=delta;
     const k=((t-vehicle.phaseDelay)*(idx===14?16:7)+(2*j+.28)*len/count)%(len*2),d=k>len?2*len-k:k,sgn=k>len?-1:1;
     let n=1;while(n<dist.length-1&&dist[n]<d)n++;
     const a=line[n-1],b=line[n],f=(d-dist[n-1])/max(.001,dist[n]-dist[n-1]),angle=Math.atan2(b.x-a.x,b.z-a.z)+(sgn===1?0:PI),lane=plan.width(idx)*.225;
-    let x=a.x+(b.x-a.x)*f+lane*cos(angle),z=a.z+(b.z-a.z)*f-lane*sin(angle),heading=angle;
+    // Round the end of each route instead of jumping between lanes.
+    const turn=min(1,min(d,len-d)/(lane*1.6)),side=lane*sin(turn*PI/2);
+    let x=a.x+(b.x-a.x)*f+side*cos(angle),z=a.z+(b.z-a.z)*f-side*sin(angle),heading=angle+sgn*(d<len/2?-1:1)*(1-turn)*PI/2;
     const speed=idx===14?16:7;
     let blocked=false;
     if(vehicle.ready&&!stopped){
-     const players=[control,...(control.peers?.values()||[])];
      const travel=hypot(x-vehicle.x,z-vehicle.z),steps=min(64,max(1,Math.ceil(travel/.35)));
-     for(const player of players){
-      if(!player.outside||!Number.isFinite(player.x)||!Number.isFinite(player.z)||abs(player.x-x)>vehicle.length+travel+2||abs(player.z-z)>vehicle.length+travel+2)continue;
-      if(abs(surface(x,z)-(player.altitude||0))>1.5)continue;
-      const radius=player.riding?.6:.3;
+     for(const player of obstacles){
+      if(!Number.isFinite(player.x)||!Number.isFinite(player.z)||abs(player.x-x)>vehicle.length+travel+2||abs(player.z-z)>vehicle.length+travel+2)continue;
+      if(abs(surface(x,z)-(player.altitude??surface(player.x,player.z)))>1.5)continue;
+      const radius=player.kind==='car'?.99:player.kind==='tuk'?.67:player.kind==='bike'?.41:player.riding?.7:.35;
       for(let n=1;n<=steps;n++){
        const cx=vehicle.x+(x-vehicle.x)*n/steps,cz=vehicle.z+(z-vehicle.z)*n/steps;
        const dx=player.x-cx,dz=player.z-cz,side=dx*cos(angle)-dz*sin(angle),forward=dx*sin(angle)+dz*cos(angle);
@@ -536,7 +538,7 @@ function townLife({plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile
     }
     const moving=!stopped&&!blocked;
     Object.assign(vehicle,{x,z,yaw:heading,vx:moving?sin(heading)*speed:0,vz:moving?cos(heading)*speed:0,ready:true});
-    draw(hypot(x-eye.x,z-eye.z)<160,x,z,heading,100-vehicle.condition)
+    draw(hypot(x-eye.x,z-eye.z)<235,x,z,heading,100-vehicle.condition)
    })
   }
  }
@@ -565,12 +567,26 @@ function townLife({plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile
   officerBody.matrix.setPosition(foot.x,y,foot.z);
   for(const {part,side,arm} of officerLimbs){
    const attacking=!foot.defeated&&(foot.striking||foot.strike&&performance.now()-foot.strike<500);
-   const swing=foot.defeated?0:attacking&&arm&&side>0?-1.5:sin(foot.walk||0)*side*(arm?.45:-.55);
+   const swing=foot.signalling&&arm&&side===1?-2.1+.27*sin(time*4):foot.defeated?0:attacking&&arm&&side>0?-1.5:sin(foot.walk||0)*side*(arm?.45:-.55);
    part.matrix.copy(officerBody.matrix).multiply(new M().makeTranslation(side*(arm?.30:.13),arm?1.28:.69,0)).multiply(new M().makeRotationX(swing))
   }
  }}
  const drawOfficer=makeOfficer(),remoteOfficers=Array.from({length:8},()=>makeOfficer());
  const threeWheelers=[0x31a266,0xdd4336,0xf7af38].map(c=>automobile(4,c));
+ const cars=[automobile(0,0xc33e37),automobile(3,0x99cacc)];
+ const checks=Array.from({length:8},()=>[makeOfficer(),makeOfficer()]);
+ const fares=threeWheelers.map(()=>[0,-.42,.42].map((x,i)=>{
+  const q=make(true),skin=[0xa55f38,0xd79056,0x8c492d][i],cloth=[0xffbf41,0x4a94c1,0xe6786c][i];
+  ball(cloth,x,1.19,-.55,.198,.31,.151);
+  ball(skin,x,1.61,-.54,.147,.188,.139);
+  ball(ink,x,1.72,-.57,.155,.106,.157);
+  for(const d of [-1,1]){
+   ball(ink,x+d*.064,1.62,-.412,.014);
+   rod(skin,[x+d*.167,1.29,-.52],[x+d*.15,1.08,-.26],.046);
+   rod(ink,[x+d*.09,.94,-.52],[x+d*.09,.92,-.22],.082)
+  }
+  return q
+ }));
  const sun=make(true,true);ball(0xffed9e,0,0,0,16,16,16,16,10,0);sun.glow=true;
  const moon=make(true,true);ball(0xfff1cb,0,0,0,10,10,10,14,10,0);moon.night=Uint8Array.from(moon.colors);
  const stars=make(true,true);
@@ -615,7 +631,28 @@ function townLife({plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile
   }
   label('HOLDING CELL',x,y+2.8,z+3.05,3.8,.38,0,'#172c42','#ffffff')
  }
- person([[2339,-49.8,1,0]],'broker');
+ stall(2339,-54,'Gunarathna Stores','Biscuits',150,0x38704e,1);
+ person([[2340.7,-53.75,1,0]],shops.at(-1));
+ // Append new NPCs after the existing cast to preserve saved recipient IDs.
+ for(const [x,z,s] of [[-169.377,-219.642,1],[-190.503,-215.207,-1]]){
+  function student(path,upper=false){
+   const n=person(path.map(([u,v,wait])=>[x+s*v,z+s*u,wait||0]));
+   n.student=true;n.upper=upper
+  }
+  for(const d of [-1,1]){
+   student([[d*.9,25,2],[d*.9,43,3],[d*.9,32,5]]);
+   student([[d*4,29.3,4],[d*4,33],[d*8,33,6],[d*4,33]]);
+   student([[d*8.16,25,3],[d*8.16,32.9,9]]);
+   student([[d*12,33,4],[d*12,26,5]]);
+   student([[d*7.3,34.5,7],[d*5.2,34.5,4]]);
+   student([[d*4,41.3,3],[d*4,45.4,8]]);
+   student([[d*3.8,29.5,5],[d*3.8,39.7,6]],true);
+   student([[d*1,40,4],[d*1,42.9,6]],true)
+  }
+  for(const u of [-14.2,-11.5,-8.9])student([[u,39,4],[u,44.7,8]]);
+  student([[11.7,38,6],[11.7,45,3]]);
+  for(const u of [-15.4,-10,-4])student([[u,39.4,5],[u,42.5,8]],true)
+ }
  function update(t,a,camera,clock,day,control){
   const eye=camera.position,ang=(clock-360)*PI/720;
   for(let s of [sun,moon]){
@@ -623,7 +660,18 @@ function townLife({plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile
    s.matrix.makeTranslation(eye.x-r*cos(ang),eye.y+r*sin(ang),eye.z+.26*r*cos(ang))
   }
   stars.omit=day>.17;stars.matrix.makeTranslation(eye.x,eye.y,eye.z);
-  for(let f of traffic)f(t,eye,control);
+  // Keep parked vehicles in the collision set even when their driver is indoors.
+  const obstacles=[control,...(control.peers?.values()||[])].filter(p=>p.outside);
+  obstacles.push(...fleet);
+  for(let f of traffic)f(t,eye,control,obstacles);
+  for(const [i,pair] of checks.entries()){
+   const q=control.checks?.[i];
+   pair.forEach((draw,j)=>{
+    if(!q||hypot(eye.x-q.x,eye.z-q.z)>150)return draw(null,t);
+    const offset=j?1.7:-1.7;
+    draw({x:q.x+q.tx*(q.edge-.35)-q.tz*offset,z:q.z+q.tz*(q.edge-.35)+q.tx*offset,yaw:q.yaw,signalling:j===0},t)
+   })
+  }
   const guests=[...(control.peers?.values()||[])].filter(p=>p.pursuit);
   for(const [i,draw] of chases.entries()){
    const a=guests[i]?.pursuit;
@@ -646,6 +694,6 @@ function townLife({plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile
   bags[0].omit=!buyer;
   if(buyer){let p=buyer.pose;bags[0].matrix.makeRotationY(p.yaw).setPosition(p.x+.344*cos(p.yaw),.846+(p.altitude||0),p.z-.344*sin(p.yaw))}
  }
- return {data:{threeWheelers,trafficVehicles,shops,crowd,lamps,city,gear},update}
+ return {data:{threeWheelers,cars,fares,trafficVehicles,shops,crowd,lamps,city,gear},update}
 }
 if(typeof module!=='undefined')module.exports=townLife;

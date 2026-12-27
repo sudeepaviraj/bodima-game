@@ -450,13 +450,23 @@ function valley(T){
    }
   }
  }
- // A little dog sleeping on the verge
- tile(8,-6);
- ball(0xc78245,8.27,.212,-5.82,.44,.2,.235);ball(0xd69759,7.93,.32,-5.67,.189,.189,.162);
- ball(0xffe4c2,7.91,.265,-5.55,.129,.096,.117);ball(iron,7.9,.281,-5.448,.047);
- for(let s of [-1,1]){
-  ball(0x764331,7.93+s*.153,.36,-5.65,.072,.132,.073);ball(iron,7.923+s*.075,.349,-5.523,.028,.013,.017);
-  ball(0xf0c488,8.146+s*.259,.114,-5.596,.086,.069,.161)
+ const dogs=[];
+ for(const [x,z,phase] of [[8,-6,0],[-174,-210,2],[336,230,4],[5,330,6],[-23,-6,8],[2440,-48,10],[211,96,12]]){
+  const actor={x,z};dogs.push(actor);
+  const dog=make(true),coat=[0xc78245,0x734231,0xdac49a,0x4c413c][phase/2%4];
+  ball(coat,0,.43,0,.43,.22,.23);ball(coat,-.34,.58,0,.19,.19,.18);
+  ball(0xffe4c2,-.47,.51,0,.13,.1,.12);ball(iron,-.58,.53,0,.045);
+  const legs=[];
+  for(const s of [-1,1]){ball(0x764331,-.33,.58,s*.15,.07,.13,.07);ball(iron,-.48,.62,s*.084,.028)}
+  for(const s of [-1,1])for(const a of [-1,1]){legs.push([make(true),a,s]);ball(coat,0,-.14,0,.066,.18,.067);ball(0xffe4c2,-.03,-.29,0,.085,.052,.063)}
+  const tail=make(true);rod(coat,[0,0,0],[.28,.24,0],.05,.025);
+  animations.push(t=>{
+   const u=t*.38+phase,x1=x+1.18*sin(u),z1=z+.79*cos(u),h=surface(x1,z1),stride=sin(t*7+phase);
+   actor.x=x1;actor.z=z1;
+   dog.matrix.makeRotationY(atan2(-.79*sin(u),-1.18*cos(u))).setPosition(x1,h+.014*abs(stride),z1);
+   for(const [q,a,s] of legs)q.matrix.copy(dog.matrix).multiply(new M().makeTranslation(a*.24,.34,s*.13)).multiply(new M().makeRotationZ(a*s*.4*stride));
+   tail.matrix.copy(dog.matrix).multiply(new M().makeTranslation(.35,.46,0)).multiply(new M().makeRotationY(.56*sin(t*9)))
+  })
  }
  // A pair of directions at the offset intersection.
  function sign(x,z,angle,title,alt){
@@ -625,7 +635,7 @@ function valley(T){
  }
  // Roadster. Axles, spokes, handlebars, mirrors, gauges and twin rear shocks.
  const rules=typeof module!=='undefined'?require('./rules.js'):valleyRules;
- const fleet=rules.bikes.map(([name,x,z,yaw,color],num)=>({name,x,z,yaw,color,num,fuel:100,condition:100,driver:null,passenger:null,spin:0,lean:0,speed:0}));
+ const fleet=rules.bikes.map(([name,x,z,yaw,color],num)=>({name,x,z,yaw,color,num,kind:rules.kind(num),lights:false,passengers:[],fares:0,fuel:100,condition:100,driver:null,passenger:null,spin:0,lean:0,speed:0}));
  const bike=fleet[0];
  const metal=0xbcc5c8,rubber=0x282839,red=0xe33829,brass=0xffb637;
  const frame=make(true);
@@ -675,7 +685,7 @@ function valley(T){
    rod(0x84848d,[s*.076,0,0],[s*.076,.226*cos(j*tau/9),.226*sin(j*tau/9)],.013,.015,4,false)
   }
  }
- const extras=(typeof module!=='undefined'?require('./town.js'):townLife)({plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile,roof,block,shade,tree,shrub,palm,road,blocks,trunks,surface,floorY,stores,animations,frame,bike,rr,rand,pick,tint,art:typeof artwork==='function'?artwork:null});
+ const extras=(typeof module!=='undefined'?require('./town.js'):townLife)({plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile,roof,block,shade,tree,shrub,palm,road,blocks,trunks,surface,floorY,stores,animations,frame,bike,fleet,rr,rand,pick,tint,art:typeof artwork==='function'?artwork:null});
  (typeof module!=='undefined'?require('./street-art.js'):streetArt)({plan,make,tile,box,face,ball,rod,roof,label,rr,pick,rand,block,tree,palm,shrub,floorY,road,tint,shops:extras.data.shops,lamps:extras.data.lamps,animations});
  // West road equipment counter. The display uses the carried prop designs.
  function equipment(type,x,y,z,dir=1){
@@ -691,8 +701,20 @@ function valley(T){
   if(long){B(0x44495c,0,.017,.171,.075,.166,.098);B(0x202530,0,.11,-.258,.091,.126,.27);B(0x161e29,0,.207,.09,.086,.082,.177)}
  }
  const held=Array.from({length:9},()=>[0,1,2].map(i=>{const obj=make(true);equipment(i,0,0,0);obj.omit=true;return obj}));
- const armory={name:'City contact',x:2339,z:-49.8};
- for(const [x,z] of [[18,-6],[1200,24],[2341,-33]]){
+ const dealer=rules.dealer;
+ {
+  const {x,z}=dealer,y=surface(x,z);tile(x,z);
+  box(0x2b4356,x,y+1.6,z+1.7,5,3.2,.28);block(x,z+1.7,5,.28,3.2);
+  box(0x16716d,x,y+3.25,z+.48,5.8,.21,3.25);
+  box(0xffae49,x,y+.49,z+.5,3.3,.98,.49);block(x,z+.5,3.3,.49,1);
+  label('VALLEY MOTORS',x,y+2.72,z-1.18,5.76,.94,PI,'#184454','#ffedb3','MOTORCYCLES    •    CARS')
+ }
+ for(const stop of rules.stops){
+  const vertical=[0,4,5,8].includes(stop.id),x=stop.x+(vertical?3.9:0),z=stop.z+(vertical?0:4.2),y=surface(x,z);
+  tile(x,z);rod(0x335052,[x,y,z],[x,y+2.64,z],.044);
+  for(const angle of [0,PI])label('TAXI',x,y+2.23,z+.06*cos(angle),1.49,.71,angle,'#ffbe37','#24393a',stop.name.toUpperCase())
+ }
+ for(const [x,z] of rules.pumps){
   const y=surface(x,z);tile(x,z);
   box(0xe34838,x,y+3.91,z,6,.38,3.5);box(0xffe6b1,x,y+3.68,z,6,.16,3.5);
   for(let k of [-1,1]){
@@ -708,7 +730,18 @@ function valley(T){
  }
  const tilt=(x,z,yaw)=>atan2(surface(x+.64*sin(yaw),z+.64*cos(yaw))-surface(x-.64*sin(yaw),z-.64*cos(yaw)),1.28);
  function update(t,actor,camera,clock=990,day=1,control={}){
+  control.checks=this.checks;
+  this.peers=control.peers;this.police=[...(control.patrols||[]),control.officer].filter(Boolean);
   extras.update(t,actor,camera,clock,day,control);
+  for(const [i,parts] of policeBikes.entries()){
+   const pt=this.checks?.[i];
+   for(const q of parts)q.omit=!pt;
+   if(!pt)continue;
+   const x=pt.x+pt.tx*(pt.edge+.4),z=pt.z+pt.tz*(pt.edge+.4),yaw=pt.yaw+PI/2;
+   parts[0].matrix.makeRotationY(yaw).setPosition(x,surface(x,z),z);
+   for(const j of [1,2])parts[j].matrix.copy(parts[0].matrix).multiply(new M().makeTranslation(0,.337,j===1?-.703:.75));
+   parts[3].matrix.copy(parts[0].matrix)
+  }
   for(let f of animations)f(t);
   sky.matrix.makeTranslation(...camera.position.toArray());
   for(const v of fleet){
@@ -717,7 +750,20 @@ function valley(T){
    let {x,z,yaw,spin,lean}=v;
    if(follow){x=driver.x;z=driver.z;yaw=driver.yaw-PI;lean=driver.bank;spin=driver.spin}
    const [shell,w1,w2,shadow]=vehicles[v.num],angle=tilt(x,z,yaw),y=surfaceAt(x,z);
-   if(v.num>=8){shell.omit=w1.omit=w2.omit=shadow.omit=true;extras.data.threeWheelers[v.num-8](true,x,z,yaw+PI);continue}
+   const lamp=vehicleLights[v.num];lamp.omit=!v.lights;lamp.matrix.makeRotationY(yaw+PI).setPosition(x,y,z);
+   v.renderX=x;v.renderZ=z;v.renderYaw=yaw;
+   if(v.kind!=='bike'){
+    shell.omit=w1.omit=w2.omit=shadow.omit=true;
+    if(v.kind==='car')extras.data.cars[v.num-16](true,x,z,yaw+PI);
+    else{
+     extras.data.threeWheelers[v.num-8](true,x,z,yaw+PI);
+     extras.data.fares[v.num-8].forEach((q,j)=>{
+      q.omit=j< v.passengers.length||j>=v.passengers.length+v.fares;
+      if(!q.omit)q.matrix.makeRotationY(yaw+PI).multiply(new M().makeRotationX(angle)).setPosition(x,y,z)
+     })
+    }
+    continue
+   }
    shell.matrix.makeRotationFromEuler(new T.Euler(angle,yaw+PI,lean,'YXZ')).setPosition(x,y+.007,z);
    for(const [i,wheel] of [w1,w2].entries())wheel.matrix.copy(shell.matrix).multiply(new M().makeTranslation(0,.337,i?.75:-.703)).multiply(new M().makeRotationX(spin));
    shadow.matrix.makeRotationY(yaw).multiply(new M().makeRotationX(angle)).scale(new V(.81,1,1.81)).setPosition(x,y+.042,z)
@@ -838,6 +884,17 @@ function valley(T){
   if(z>65)return 'Tea Hills';
   return 'Palm Valley'
  }
+ const beacon=make(true);
+ box(0x172e5a,0,.96,-.55,.62,.34,.35);box(0xf2eee0,0,1.06,-.55,.65,.08,.38);
+ for(const s of [-1,1])ball(s>0?0x288bff:0xff4433,s*.23,1.2,-.55,.073);
+ beacon.omit=true;
+ const vehicleLights=fleet.map(v=>{
+  const lamp=make(true);lamp.omit=true;
+  lamp.glow=true;
+  if(v.kind!=='bike')for(const side of [-1,1])ball(0xffed9a,side*(v.kind==='car'?.63:.45),.77,v.kind==='car'?2.1:1.29,.18,.1,.063);
+  else ball(0xffed9a,0,.91,.94,.16,.16,.08);
+  return lamp
+ });
  for(let b of list){
   b.xyz=Float32Array.from(b.xyz);b.colors=Uint8Array.from(b.colors);b.idx=Uint32Array.from(b.idx);b.uv=Float32Array.from(b.uv);
   b.sphere=new T.Sphere();new T.Box3().setFromArray(b.xyz).getBoundingSphere(b.sphere)
@@ -856,6 +913,7 @@ function valley(T){
   }
   return out
  });
+ const policeBikes=Array.from({length:8},()=>[vehicles[1][0],...wheels,beacon].map(clonePart));
  const replicas=Array.from({length:8},()=>Object.values(extras.data.gear).map(clonePart));
  for(const parts of replicas)for(const part of parts)part.omit=true;
  function remoteModels(peers){
@@ -865,7 +923,7 @@ function valley(T){
    if(!part.omit)part.matrix.makeRotationY(c.yaw).setPosition(c.x,c.altitude,c.z)
   }))
  }
- return {remoteModels,armory,fleet,plan,outsideBounds,bay,list,sky,bike,can,tilt,update,surfaceAt,road,district,east,west,stores,routes,land,...extras.data}
+ return {remoteModels,dogs,dealer,fleet,plan,outsideBounds,bay,list,sky,bike,can,tilt,update,surfaceAt,road,district,east,west,stores,routes,land,...extras.data}
 }
 if(typeof module!=='undefined')module.exports=valley;
 
@@ -935,8 +993,10 @@ function valleyMap(g,land,p,yaw,near,mini,riding,west=false){
    }
   }
  }
- if(mini){
-  for(let a of land.crowd)if(!a.hidden)circle(X(a.x),Z(a.z),4.6,'#284949');
+ {
+  for(let a of land.crowd)if(!a.dead)circle(X(a.x),Z(a.z),mini?4.6:near?4:2,'#284949');
+  for(const q of land.peers?.values()||[])circle(X(q.x),Z(q.z),mini?8:6,'#9b3585');
+  for(const dog of land.dogs)if(near||mini)circle(X(dog.x),Z(dog.z),4,'#b4723a');
   for(let a of land.locals||[])if(a.zone===7&&!a.pose.player)circle(X(a.pose.x),Z(a.pose.z),7,'#ab4c87')
  }
  if(land.focus&&(!near||mini||Math.hypot(land.focus.x,land.focus.z)<55)){
@@ -953,9 +1013,24 @@ function valleyMap(g,land,p,yaw,near,mini,riding,west=false){
   if(!mini)label(d.name,xx,zz-25,22,'#582745')
  }
  const mark=(x,z)=>{circle(X(x),Z(z),mini?11:14,'#412f42');circle(X(x),Z(z),mini?7:9,'#f47359')};
- for(const b of land.fleet)if(b.driver==null)mark(b.x,b.z);
+ for(const car of land.trafficVehicles)if(car.ready)circle(X(car.x),Z(car.z),mini?5:near?5:3,'#3573a5');
+ for(const b of land.fleet)mark(b.renderX??b.x,b.renderZ??b.z);
+ for(const a of land.police||[])if(a.ready)circle(X(a.x),Z(a.z),mini?6:4,'#1b3566');
+ const poi=(x,z,s,c)=>{circle(X(x),Z(z),mini?10:12,c);label(s,X(x),Z(z)+5,mini?13:16,'white')};
+ for(const q of land.checks||[])poi(q.x,q.z,'P','#142e66');
+ for(const [x,z] of valleyRules.pumps)poi(x,z,'F','#147467');
+ for(const s of valleyRules.stops)poi(s.x,s.z,'T','#b4690c');
+ poi(land.dealer.x,land.dealer.z,'V','#4a316a');
+ if(near&&!mini)label('Valley Motors',X(30),Z(-2),15);
+ const goal=land.trip||land.destination;
+ if(goal){
+  const x=X(goal.x)-size/2,z=Z(goal.z)-size/2,f=mini?Math.min(1,size*.42/(Math.hypot(x,z)||1)):1;
+  const u=size/2+x*f,v=size/2+z*f;
+  circle(u,v,mini?12:16,'#162f45');circle(u,v,mini?8:11,'#7dffd4');
+  if(!mini)label(goal.name,u,v-25,18,'#213843')
+ }
  if(west&&!mini){
-  label('City contact',X(2339),Z(-49)-20,16,'#462637');
+  label('Gunarathna Stores',X(2339),Z(-49)-20,16,'#462637');
   for(const [x,c] of [[2368,'#c83243'],[2428,'#173d76']]){circle(X(x),Z(-98),11,c);label(x===2368?'+':'P',X(x),Z(-98)+5,15,'#fff')}
  }
  g.save();g.translate(X(p.x),Z(p.z));g.rotate(PI-yaw);g.fillStyle='#ffcf62';g.strokeStyle='#302b37';g.lineWidth=mini?3:4;g.beginPath();

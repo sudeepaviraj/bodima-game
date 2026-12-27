@@ -2,14 +2,19 @@
 // One shared world per server process. This implementation is memory-only.
 const rules = require('./rules.js');
 const code = '0000000000000001';
-const world = {created:Date.now(),players:new Map(),signals:[],events:[],eventId:0,signalId:0,lights:247,shutter:true,yard:false,checkpoint:0,saved:0,saver:null,progress:new Map(),impacts:new Map(),seen:new Map(),traffic:[],trafficAt:0,crowd:[],bikes:rules.bikes.map(([name,x,z,yaw],num)=>({num,x,z,yaw,driver:null,passenger:null,fuel:100,condition:100}))};
+const world = {created:Date.now(),players:new Map(),signals:[],events:[],eventId:0,signalId:0,lights:247,shutter:true,yard:false,checkpoint:0,saved:0,saver:null,progress:new Map(),impacts:new Map(),seen:new Map(),traffic:[],trafficAt:0,crowd:[],bikes:rules.bikes.map(([name,x,z,yaw],num)=>({num,x,z,yaw,driver:null,passenger:null,passengers:[],lights:false,fares:0,fuel:100,condition:100}))};
 const leader=()=>{
  const players=[...world.players].sort((a,b)=>a[0]-b[0]);
  return (players.find(([,p])=>p.pose.active!==false)||players[0])?.[0]??null
 };
+function leaveVehicle(b,slot){
+ if(b.driver===slot){b.driver=null;b.passengers=[];b.fares=0}
+ else b.passengers=b.passengers.filter(id=>id!==slot);
+ b.passenger=b.passengers[0]??null
+}
 function release(slot){
  world.players.delete(slot);
- for(const b of world.bikes){if(b.driver===slot){b.driver=null;b.passenger=null}else if(b.passenger===slot)b.passenger=null}
+ for(const b of world.bikes)leaveVehicle(b,slot)
 }
 function prune(now){
  for(const [slot,p] of world.players)if(now-p.seen>30000)release(slot);
@@ -30,16 +35,24 @@ function event(slot,e,now){
  if(type==='shutter')world.shutter=!!value;
  const b=world.bikes[value];
  if(type==='board'&&b){
-  const player=world.players.get(slot),already=world.bikes.some(v=>v.driver===slot||v.passenger===slot);
+  const player=world.players.get(slot),already=world.bikes.some(v=>v.driver===slot||v.passengers.includes(slot));
   const near=player&&Number.isFinite(player.pose.x)&&Number.isFinite(player.pose.z)&&Math.hypot(player.pose.x-b.x,player.pose.z-b.z)<3;
   if(near&&!already){
-   if(index&&b.driver!==null&&b.passenger===null)b.passenger=slot;
-   else if(!index&&b.driver===null)b.driver=slot
+   const keys=world.progress.get(player.progressKey)?.bank?.owned;
+   if(index&&b.driver!==null&&b.passengers.length+b.fares<rules.seats(b.num)){
+    b.passengers.push(slot);b.passenger=b.passengers[0]
+   }else if(!index&&b.driver===null&&rules.canDrive(slot,b.num,Array.isArray(keys)?keys:[]))b.driver=slot
   }
  }
+ if(type==='fares'&&b&&b.driver===slot&&rules.kind(b.num)==='tuk'&&Number.isInteger(index)&&index>=0&&index+b.passengers.length<=3)b.fares=index;
+ if(type==='horn'&&b&&b.driver===slot)world.events.push({id:++world.eventId,kind:'horn',slot,detail:b.num,sent:now});
+ if(type==='headlights'&&b&&b.driver===slot)b.lights=!!index;
  if(type==='park'&&b&&Array.isArray(index)&&index.length===5&&index.every(Number.isFinite)){
-  if(b.driver===slot){[b.x,b.z,b.yaw,b.fuel,b.condition]=index;b.fuel=Math.max(0,Math.min(100,b.fuel));b.condition=Math.max(0,Math.min(100,b.condition));b.driver=null;b.passenger=null}
-  else if(b.passenger===slot)b.passenger=null;
+  if(b.driver===slot){
+   [b.x,b.z,b.yaw]=index;
+   b.fuel=Math.max(0,Math.min(rules.atPump(b)?100:b.fuel,index[3]));b.condition=Math.max(0,Math.min(100,index[4]))
+  }
+  leaveVehicle(b,slot)
  }
  if(type==='revive'&&Number.isInteger(value)&&value!==slot){
   const source=world.players.get(slot),target=world.players.get(value),hit=world.impacts.get('a'+value),sourceHit=world.impacts.get('a'+slot);
@@ -96,7 +109,7 @@ function handle(body){
  const driven=world.bikes.find(b=>b.driver===slot);
  if(driven&&body.pose?.vehicle===driven.num&&[body.pose.x,body.pose.z,body.pose.yaw,body.pose.fuel,body.pose.condition].every(Number.isFinite)){
   driven.x=body.pose.x;driven.z=body.pose.z;driven.yaw=body.pose.yaw-Math.PI;
-  driven.fuel=Math.max(0,Math.min(100,body.pose.fuel));driven.condition=Math.max(0,Math.min(100,body.pose.condition))
+  driven.fuel=Math.max(0,Math.min(rules.atPump(driven)?100:driven.fuel,body.pose.fuel));driven.condition=Math.max(0,Math.min(100,body.pose.condition))
  }
  if(slot===leader()&&Array.isArray(body.traffic)&&body.traffic.length<=1000){
   world.trafficAt=now;
@@ -117,12 +130,12 @@ function handle(body){
  return state(slot,Number(body.after)||0,Number(body.cursor)||0)
 }
 function exportState(){
- return {version:1,created:world.created,lights:world.lights,shutter:world.shutter,yard:world.yard,bikes:world.bikes.map(b=>({...b,driver:null,passenger:null})),traffic:world.traffic,trafficAt:world.trafficAt,crowd:world.crowd,progress:[...world.progress],checkpoint:world.checkpoint,saver:world.saver,saved:world.saved}
+ return {version:1,created:world.created,lights:world.lights,shutter:world.shutter,yard:world.yard,bikes:world.bikes.map(b=>({...b,driver:null,passenger:null,passengers:[],fares:0})),traffic:world.traffic,trafficAt:world.trafficAt,crowd:world.crowd,progress:[...world.progress],checkpoint:world.checkpoint,saver:world.saver,saved:world.saved}
 }
 function importState(data){
  if(!data||data.version!==1||!Array.isArray(data.bikes)||!Array.isArray(data.progress)||!Number.isFinite(data.created))throw new Error('Invalid saved world');
  for(const key of ['created','lights','shutter','yard','trafficAt','checkpoint','saver','saved'])if(data[key]!==undefined)world[key]=data[key];
- world.bikes=data.bikes.map(b=>({...b,driver:null,passenger:null}));
+ world.bikes=world.bikes.map((b,num)=>({...b,...data.bikes[num],num,driver:null,passenger:null,passengers:[],fares:0}));
  world.traffic=Array.isArray(data.traffic)?data.traffic:[];world.crowd=Array.isArray(data.crowd)?data.crowd:[];world.progress=new Map(data.progress)
 }
 function adminAction({slot,token,action,target=slot}){

@@ -163,6 +163,7 @@ h2{font-size:26px;margin:0 0 10px;letter-spacing:-.6px}dialog p{margin:0 0 16px}
 #ride kbd{background:#38283813;border-color:#38283855}
 #playTools #ride svg{width:24px;height:21px}
 #sun,#radar,#velocity,.daytime #moon,.outside #light,.riding #dot{display:none}
+.outside.riding #light{display:flex}
 .daytime #sun,.outside #radar,.riding #velocity{display:block}
 #sun{color:#ffdb78;width:39px;height:39px;filter:drop-shadow(0 2px 3px #37200d44)}
 #radar{position:absolute;bottom:24px;right:26px;border:3px solid #fff9e2d9;width:158px;height:158px;overflow:hidden;box-shadow:0 4px 16px #1d213044}

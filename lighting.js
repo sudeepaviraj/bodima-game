@@ -8,7 +8,8 @@ function valleyLighting(T,renderer,world,view,land){
  const high=()=>land.detail!==false;
  let depthTarget,screen,frame,finish,quadCamera,depth,centre=new T.Vector3(),last=-10;
  const lamps=Array.from({length:6},()=>new T.Vector3(0,-100,0));
- const uniforms={beam:{value:sunDirection},localLight:{value:lamps},shadeProjection:{value:shadowMatrix},atlas:{value:null},rich:{value:0},seconds:{value:0}};
+ const headlamps=Array.from({length:3},()=>new T.Vector4());
+ const uniforms={headlamps:{value:headlamps},rain:{value:0},beam:{value:sunDirection},localLight:{value:lamps},shadeProjection:{value:shadowMatrix},atlas:{value:null},rich:{value:0},seconds:{value:0}};
  function target(size){
   const rt=new T.WebGLRenderTarget(size,size,{minFilter:T.LinearFilter,magFilter:T.LinearFilter,stencilBuffer:false});
   rt.depthTexture=new T.DepthTexture(size,size,T.UnsignedIntType);
@@ -103,6 +104,10 @@ function valleyLighting(T,renderer,world,view,land){
      float grit=hash(floor(p*125.));
      float wear=(grit-.5)*.073+(hash(floor(p*34.))-.5)*.041;
      c*=1.+wear*(1.-smoothstep(2.,14.,across));
+     if(rain>.5&&n.y>.8){
+      float gloss=pow(max(0.,dot(reflect(-sight,n),beam)),16.);
+      c=mix(c*.81,haze,.16*pow(1.-abs(dot(sight,n)),2.))+vec3(.32,.29,.24)*gloss;
+     }
      bool wet=abs(point.y+1.13)<.031||abs(point.y-.075)<.014&&(length(point.xz-vec2(-9.,-361.))<11.99||length((point.xz-vec2(334.,261.))/vec2(26.,16.))<1.02);
      if(wet&&c.b>c.r){
       float ripple=sin(4.*p.y+sin(p.x*3.+seconds)+seconds)*.5+.5*sin(11.*p.y+seconds*1.77);
@@ -113,6 +118,19 @@ function valleyLighting(T,renderer,world,view,land){
       c+=vec3(.42,.65,.67)*max(0.,ripple-.728)*.58;
      }`:''}
     }`:''}
+   ${shade?`
+   if(across<65.){
+    for(int i=0;i<3;i++){
+     vec4 lamp=headlamps[i];
+     vec3 delta=point-lamp.xyz;
+     vec2 axis=vec2(-sin(lamp.w),-cos(lamp.w));
+     float ahead=dot(axis,delta.xz);
+     float offAxis=length(vec2(dot(vec2(axis.y,-axis.x),delta.xz),1.32*(delta.y+ahead*.085)));
+     float width=1.13+ahead*.32;
+     float flux=smoothstep(0.,1.4,ahead)*(1.-smoothstep(5.,24.,ahead))*(1.-smoothstep(.39,1.,offAxis/max(.01,width)));
+     c+=vec3(1.,.89,.58)*flux*(.27+c)*(.91-.68*sun);
+    }
+   }`:''}
    ${outdoor?'c=mix(c,haze,clamp((across-17.)*.00453,0.,.948));':''}
    ${b.sky?`float disc=dot(normalize(point-cameraPosition),beam);
     c+=vec3(.39,.255,.087)*sun*pow(max(0.,disc),45.);
@@ -140,6 +158,7 @@ function valleyLighting(T,renderer,world,view,land){
     varying float across;
     uniform highp sampler2D atlas,tex;
     uniform vec3 haze,beam,localLight[6];
+    uniform vec4 headlamps[3];uniform float rain;
     uniform mat4 shadeProjection;
     uniform float sun,gold,rich,seconds;
     float hash(vec2 p){
@@ -151,6 +170,14 @@ function valleyLighting(T,renderer,world,view,land){
   })
  }
  function draw(W,H,day,warm,hidden){
+  const lit=land.fleet.filter(v=>v.lights).sort((a,b)=>view.position.distanceToSquared(a.meshPos||new T.Vector3(a.x,0,a.z))-view.position.distanceToSquared(b.meshPos||new T.Vector3(b.x,0,b.z)));
+  for(const [i,pos] of headlamps.entries()){
+   const v=lit[i];
+   if(!v){pos.set(0,-1000,0,0);continue}
+   const x=v.renderX??v.x,z=v.renderZ??v.z,angle=v.renderYaw??v.yaw,len=v.kind==='car'?2:1;
+   pos.set(x-sin(angle)*len,land.surfaceAt(x,z)+.9,z-cos(angle)*len,angle)
+  }
+  uniforms.rain.value=land.rain?1:0;
   if(!supported||!high()){
    uniforms.rich.value=0;renderer.render(world,view);return
   }
