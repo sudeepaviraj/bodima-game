@@ -1,0 +1,109 @@
+'use strict';
+// One shared world per server process. This implementation is memory-only.
+const rules = require('./rules.js?v=valley13g');
+const code = '0000000000000001';
+const world = {created:Date.now(),players:new Map(),signals:[],events:[],eventId:0,signalId:0,lights:247,shutter:true,yard:false,checkpoint:0,saved:0,saver:null,progress:new Map(),impacts:new Map(),seen:new Map(),traffic:[],bikes:rules.bikes.map(([name,x,z,yaw],num)=>({num,x,z,yaw,driver:null,passenger:null,fuel:100,condition:100}))};
+const leader=()=>[...world.players.keys()].sort((a,b)=>a-b)[0]??null;
+function release(slot){
+ world.players.delete(slot);
+ for(const b of world.bikes){if(b.driver===slot){b.driver=null;b.passenger=null}else if(b.passenger===slot)b.passenger=null}
+}
+function prune(now){
+ for(const [slot,p] of world.players)if(now-p.seen>30000)release(slot);
+ world.events=world.events.filter(e=>now-e.sent<60000).slice(-300);
+ world.signals=world.signals.filter(s=>now-s.time<30000).slice(-300);
+ for(const [id,at] of world.seen)if(now-at>60000)world.seen.delete(id);
+ for(const [id,hit] of world.impacts)if(now-hit.seen>30000)world.impacts.delete(id);
+}
+function state(slot,after=0,cursor=0){
+ const now=Date.now();
+ return {code,created:world.created,now,slots:[...world.players.keys()],players:[...world.players].map(([slot,p])=>({slot,pose:p.pose,seen:p.seen})).sort((a,b)=>a.slot-b.slot),trafficLeader:leader(),traffic:world.traffic,lights:world.lights,shutter:world.shutter,yard:world.yard,bikes:world.bikes,impacts:[...world.impacts.values()],progress:world.progress.get(slot)||null,checkpoint:world.checkpoint,saver:world.saver,saved:world.saved,events:world.events.filter(e=>e.id>cursor),signals:world.signals.filter(s=>s.to===slot&&s.sent>after)}
+}
+function event(slot,e,now){
+ if(!e||typeof e.id!=='string'||world.seen.has(e.id))return;
+ world.seen.set(e.id,now);const {type,value,index}=e;
+ if(type==='lights'&&Number.isInteger(index)&&index>=0&&index<8)world.lights=value?world.lights|(1<<index):world.lights&~(1<<index);
+ if(type==='yard')world.yard=!!value;
+ if(type==='shutter')world.shutter=!!value;
+ const b=world.bikes[value];
+ if(type==='board'&&b){
+  const player=world.players.get(slot),already=world.bikes.some(v=>v.driver===slot||v.passenger===slot);
+  const near=player&&Number.isFinite(player.pose.x)&&Number.isFinite(player.pose.z)&&Math.hypot(player.pose.x-b.x,player.pose.z-b.z)<3;
+  if(near&&!already){
+   if(index&&b.driver!==null&&b.passenger===null)b.passenger=slot;
+   else if(!index&&b.driver===null)b.driver=slot
+  }
+ }
+ if(type==='park'&&b&&Array.isArray(index)&&index.length===5&&index.every(Number.isFinite)){
+  if(b.driver===slot){[b.x,b.z,b.yaw,b.fuel,b.condition]=index;b.fuel=Math.max(0,Math.min(100,b.fuel));b.condition=Math.max(0,Math.min(100,b.condition));b.driver=null;b.passenger=null}
+  else if(b.passenger===slot)b.passenger=null;
+ }
+ if(type==='revive'&&Number.isInteger(value)&&value!==slot){
+  const source=world.players.get(slot),target=world.players.get(value),hit=world.impacts.get('a'+value),sourceHit=world.impacts.get('a'+slot);
+  if(source&&target&&hit?.hp===0&&sourceHit?.hp!==0&&Number.isFinite(source.pose.x)&&Number.isFinite(source.pose.z)&&Number.isFinite(target.pose.x)&&Number.isFinite(target.pose.z)&&Math.hypot(source.pose.x-target.pose.x,source.pose.z-target.pose.z)<=2.5&&Math.abs((source.pose.altitude||0)-(target.pose.altitude||0))<2){
+   world.impacts.set('a'+value,{target:'a'+value,hp:4,seen:now,source:slot});
+   world.events.push({id:++world.eventId,kind:'revive',slot,detail:String(value),sent:now})
+  }
+ }
+ if(type==='police_hit'){
+  const previous=world.impacts.get('a'+slot);
+  if(previous?.hp!==0)world.impacts.set('a'+slot,{target:'a'+slot,hp:0,seen:now,source:null})
+ }
+ if(type==='police_custody')world.impacts.delete('a'+slot);
+ if(type==='traffic_hit'&&Number.isInteger(value)&&value>=0&&value<world.traffic.length&&Number.isFinite(index)){
+  const car=world.traffic[value],player=world.players.get(slot);
+  if(car&&player?.pose.riding&&Number.isFinite(player.pose.x)&&Number.isFinite(player.pose.z)&&Math.hypot(player.pose.x-car.x,player.pose.z-car.z)<12){car.condition=Math.max(0,(car.condition??100)-Math.min(50,Math.max(0,index)*1.8));car.stoppedUntil=(now-world.created)/1000+4}
+ }
+ if(type==='vehicle_hit'&&b&&b.driver===null&&Array.isArray(index)&&index.length===3&&index.every(Number.isFinite)){
+  const source=world.players.get(slot),[x,z,damage]=index;
+  if(source&&Math.hypot(source.pose.x-b.x,source.pose.z-b.z)<4&&Math.hypot(x-b.x,z-b.z)<=1.5){b.x=x;b.z=z;b.condition=Math.max(0,b.condition-Math.min(40,Math.max(0,damage)))}
+ }
+ if(type==='officer_hit'&&Number.isInteger(value)&&value!==slot&&(index===1||index===4)){
+  const source=world.players.get(slot),foot=world.players.get(value)?.pose?.policeFoot;
+  if(source&&foot&&!foot.defeated&&[source.pose.x,source.pose.z,foot.x,foot.z].every(Number.isFinite)&&Math.hypot(source.pose.x-foot.x,source.pose.z-foot.z)<(index===4?32:2.5))world.events.push({id:++world.eventId,kind:'officer_hit',slot,detail:value+':'+index,sent:now})
+ }
+ if(type==='shot'||type==='swing'){
+  if(typeof value==='string'&&/^[an]\d+$/.test(value)){
+   const previous=world.impacts.get(value),hp=Math.max(0,(previous?.hp??4)-(type==='shot'?4:1));
+   world.impacts.set(value,{target:value,hp,seen:now,source:slot})
+  }
+ }
+ if(['chat','gift','wake','swing','shot'].includes(type)&&typeof value==='string')world.events.push({id:++world.eventId,kind:type,slot,detail:value.slice(0,150),sent:now});
+}
+function handle(body){
+ const now=Date.now();prune(now);
+ if(body.op==='world'||body.op==='lobby')return state(null);
+ const slot=body.slot;
+ if(!Number.isInteger(slot)||slot<0||slot>8||typeof body.token!=='string'||body.token.length>128)throw Object.assign(new Error('Invalid player.'),{status:400});
+ if(body.op==='join'){
+  if(world.players.has(slot))throw Object.assign(new Error('Character already in use.'),{status:409});
+  world.players.set(slot,{token:body.token,pose:{x:0,z:0,yaw:0,altitude:0,jump:0,bank:0,slope:0,pitch:0,walk:0,step:0,spin:0,...body.pose},seen:now});return state(slot)
+ }
+ const player=world.players.get(slot);
+ if(!player||player.token!==body.token)throw Object.assign(new Error('Your connection expired. Reconnect to continue.'),{status:409});
+ if(body.op==='leave'){if(body.save)world.progress.set(slot,body.save);release(slot);return {ok:true}}
+ player.seen=now;
+ if(body.op==='signal'){
+  if(Number.isInteger(body.to)&&typeof body.msg==='string'&&body.msg.length<16000)world.signals.push({sender:slot,to:body.to,msg:body.msg,sent:++world.signalId,time:now});
+  return {ok:true}
+ }
+ if(body.op!=='sync')throw Object.assign(new Error('Unknown operation.'),{status:400});
+ if(body.pose&&typeof body.pose==='object')player.pose=body.pose;
+ const driven=world.bikes.find(b=>b.driver===slot);
+ if(driven&&body.pose?.vehicle===driven.num&&[body.pose.x,body.pose.z,body.pose.yaw,body.pose.fuel,body.pose.condition].every(Number.isFinite)){
+  driven.x=body.pose.x;driven.z=body.pose.z;driven.yaw=body.pose.yaw-Math.PI;
+  driven.fuel=Math.max(0,Math.min(100,body.pose.fuel));driven.condition=Math.max(0,Math.min(100,body.pose.condition))
+ }
+ if(slot===leader()&&Array.isArray(body.traffic)&&body.traffic.length<=1000){
+  for(let i=0;i<body.traffic.length;i++){
+   const row=body.traffic[i];if(!Array.isArray(row)||row.length!==6||!row.every(Number.isFinite))continue;
+   const old=world.traffic[i]||{condition:100,stoppedUntil:0};
+   Object.assign(old,{x:row[0],z:row[1],yaw:row[2],vx:row[3],vz:row[4],phaseDelay:row[5]});world.traffic[i]=old
+  }
+ }
+ if(body.save)world.progress.set(slot,body.save);
+ if(body.checkpoint){world.saved=now;world.saver=slot;world.checkpoint++}
+ for(const e of (Array.isArray(body.events)?body.events:[]).slice(0,6))event(slot,e,now);
+ return state(slot,Number(body.after)||0,Number(body.cursor)||0)
+}
+module.exports={handle};

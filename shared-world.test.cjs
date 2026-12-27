@@ -1,0 +1,30 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {handle}=require('./world-server.cjs');
+
+test('shared world coordinates players, traffic, vehicles, officers and revives',()=>{
+ const join=(slot,token,x,z=0)=>handle({op:'join',slot,token,pose:{x,z,altitude:0}});
+ const sync=(slot,token,pose,events=[],traffic=null)=>handle({op:'sync',slot,token,pose:{x:0,z:0,altitude:0,...pose},events,traffic});
+ join(0,'first',0);join(1,'second',1);
+ assert.throws(()=>join(0,'duplicate',0),/already/);
+ let s=sync(0,'first',{},[],[[1,2,0,7,0,0]]);
+ assert.equal(s.trafficLeader,0);
+ s=sync(1,'second',{x:1,riding:true},[{id:'traffic-impact',type:'traffic_hit',value:0,index:10}]);
+ assert.equal(s.traffic[0].condition,82);
+ s=sync(0,'first',{},[],[[2,2,0,7,0,1]]);
+ assert.equal(s.traffic[0].condition,82);
+ s=sync(0,'first',{x:-1.8,z:-1.91},[{id:'board',type:'board',value:0,index:0}]);
+ assert.equal(s.bikes[0].driver,0);
+ s=sync(0,'first',{x:5,z:0,vehicle:0,yaw:Math.PI,fuel:85,condition:60});
+ assert.equal(s.bikes[0].x,5);assert.equal(s.bikes[0].condition,60);
+ sync(1,'second',{x:1,policeFoot:{x:1,z:0,yaw:0}});
+ s=sync(0,'first',{},[{id:'officer',type:'officer_hit',value:1,index:1}]);
+ assert(s.events.some(e=>e.kind==='officer_hit'));
+ s=sync(0,'first',{},[{id:'knock',type:'shot',value:'a1'}]);
+ assert.equal(s.impacts.find(h=>h.target==='a1').hp,0);
+ s=sync(0,'first',{},[{id:'revive',type:'revive',value:1}]);
+ assert.equal(s.impacts.find(h=>h.target==='a1').hp,4);
+ handle({op:'leave',slot:0,token:'first'});
+ s=handle({op:'world'});assert.equal(s.trafficLeader,1);assert.equal(s.bikes[0].driver,null);
+});

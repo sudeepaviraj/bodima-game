@@ -1,0 +1,78 @@
+#wallet{position:absolute;right:max(26px,env(safe-area-inset-right));top:92px;gap:10px;width:auto;height:42px;padding:0 11px 0 15px;font-size:15px;letter-spacing:.12px;font-variant-numeric:tabular-nums}
+#wallet svg{color:#90f2c9;width:20px}#wallet kbd{margin:0;font-size:12px;min-width:20px;height:20px;border-color:#fff4}
+#load{font-weight:700;padding-left:10px;border-left:1px solid #fff3;color:#9cf4d5;font-size:13px}
+#destinations button:first-child{color:#88efd1;background:#244a4a;border-color:#80ecc650}
+#panel:has(#market:not([hidden])){background:#1b2033;border-color:#81879c59;width:min(528px,95vw);padding:0;overflow-x:hidden;scrollbar-width:thin}
+#panel:has(#market:not([hidden])) #close{z-index:4;right:14px;top:14px}
+#market{--mint:#8bebc5;--pale:#bfc5da;font-size:15px;color:#fffbf4;font-variant-numeric:tabular-nums}
+.bayhero{padding:22px 25px 17px;background:linear-gradient(90deg,#121d3544,transparent),url('bay.svg') right center/cover;border-bottom:1px solid #ffffff20}
+.eyebrow,.baylabel{font-size:11px;line-height:1.4;font-weight:800;letter-spacing:1.64px;color:#a6ebd6}
+.bayhero h2{font-size:28px;line-height:1.2;letter-spacing:-.85px;margin:5px 0 15px;text-shadow:0 1px 12px #1415289c}
+.baylabel{margin:18px 0 8px;color:#b6bdcf}
+.cashLine,.cashLine span,.bayRank,.rowbtn,.qty,.contact,.entry,.summary,.baytabs{display:flex;align-items:center;gap:10px}
+.cashLine{font-size:22px;line-height:1.05;color:var(--mint);font-weight:800;gap:14px}
+.cashLine span{color:#fffaf0;font-size:14px;gap:5px;border-left:1px solid #fff4;padding-left:12px}
+.cashLine svg{width:20px;color:var(--mint)}
+.baybody{padding:18px 23px 20px}
+#market button{min-width:0;height:auto;width:auto;flex-shrink:1;padding:11px 15px;border-radius:13px;border:1px solid #ffffff12;color:#faf5ea;font-weight:bold;background:#363d56;box-shadow:none;line-height:1.2;font-size:14px}
+#market button:disabled{cursor:default;opacity:.46}
+#market button:hover:not(:disabled){filter:brightness(1.14)}
+#market button.mint{background:var(--mint);color:#103632}
+#market button.wide{width:100%;padding:15px 4px;font-size:16px}
+#market .baylink{padding:9px 6px;border:0;background:transparent;color:var(--mint);font-size:14px}
+#market button.selected{background:#224340;color:var(--mint);border-color:#87e8c7ba}
+#market button.active{background:#414963;color:#fff}
+#market p{line-height:1.43;font-size:14px;color:var(--pale);margin:12px 0 15px}
+#market small{display:block;font-size:12px;font-weight:500;color:var(--pale);line-height:1.34;margin-top:3px}
+#market .saveLine{text-align:center;font-size:11px;color:#929bb5;margin-top:15px}
+#market .baytabs{background:#101727;padding:4px;border-radius:14px;gap:3px;margin-bottom:16px}
+.baytabs button,.rowbtn button{flex:1}
+#market .baytabs button{background:transparent;border:0;color:var(--pale);padding:10px 0;border-radius:11px}
+#market .baytabs button.active{background:#37405a;color:#fff}
+.bayRank,.entry{justify-content:space-between}
+.bayRank{font-size:13px;color:var(--pale)}
+.bayRank b{color:#ffcf77;font-size:14px}
+.bayProg{background:#333b52;height:5px;border-radius:5px;margin:9px 0 17px}
+.bayProg i{background:#ffcd70;border-radius:5px;height:100%;display:block}
+.packs{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.packs>div{background:#262e43;padding:12px 9px;display:flex;gap:9px;align-items:center;border-radius:12px;font-size:13px}
+.pack{display:block;flex:none;border:1px solid #ffffff38;width:32px;height:40px;border-radius:3px 3px 6px 6px;color:#132936;transform:rotate(-5deg);background:linear-gradient(#fff2 8%,#10193277 8% 13%,transparent 13% 82%,#16213944 82%),var(--t);box-shadow:2px 3px 4px #0004;position:relative}
+.pack svg{position:absolute;width:25px;height:25px;top:6px;left:2px}
+.contact{border-top:1px solid #fff1;padding:12px 0}
+.contact div,.offer span{flex:1;min-width:0;text-align:left}
+.contact em{font-size:13px;color:var(--pale);font-style:normal;font-weight:400}
+.contact .marker{display:grid;place-items:center;width:37px;height:37px;border-radius:100%;color:var(--mint);background:#2d4c4d;flex-shrink:0}
+.contact .buyer{background:#503f37;color:#ffcf77}
+.contact .marker svg{width:22px}
+#market .contact button{padding:9px 12px;font-size:13px}
+#market p.quote,.bayNotice{background:#ffffff0a;padding:11px 14px;border-radius:4px 12px 12px 4px;margin:0 0 12px;border-left:3px solid #ffca76;color:#ffebd0}
+.bayNotice{font-size:14px;line-height:1.4;color:var(--mint);background:#63edcb14;border-color:var(--mint)}
+.offers{display:grid;gap:8px}
+#market button.offer{display:flex;width:100%;padding:10px 14px;gap:15px;background:#2a3249;font-size:15px}
+#market button.offer.selected{background:#1e4144;border-color:#9af7d6;color:#a5f4d5}
+.qty{margin:14px 0;gap:12px}
+#market .qty button{width:34px;height:34px;font-size:20px;padding:0;border-radius:10px}
+.qty strong{font-size:18px;min-width:20px;text-align:center}
+.qty div{text-align:right;flex:1}
+#market .qty small{margin:0 0 1px}
+.rowbtn{margin-top:9px}
+.entry{font-size:14px;border-top:1px solid #ffffff15;padding:12px 0}
+.entry b{white-space:nowrap} .positive{color:var(--mint)}
+.summary{text-align:center;gap:7px}
+.summary div{padding:11px 3px;font-size:12px;color:var(--pale);flex:1;background:#282f45;border-radius:13px}
+.summary b{display:block;color:#fff3d9;margin-bottom:4px;font-size:17px}
+@media(max-width:780px),(pointer:coarse){
+ #wallet{top:106px;left:14px;right:auto;font-size:14px;height:35px;padding:0 11px;gap:7px}
+ #wallet kbd{display:none}#wallet svg{width:17px}
+}
+@media(max-width:490px){
+ .bayhero{padding:20px 14px 15px;background-position:78% center;background-image:linear-gradient(90deg,#19233e 0%,#19233eaa 45%,transparent),url('bay.svg')}
+ .bayhero h2{font-size:24px}.baybody{padding:13px}
+ .packs>div{display:block;text-align:center;padding:10px 1px;font-size:12px}
+ .pack{margin:1px auto 8px;width:28px;height:36px}.pack svg{width:22px;top:4px}
+ .offer .pack{margin:0}
+ .bayRank{font-size:12px}.contact .marker{display:none}
+ #market .rowbtn button{font-size:13px;padding:11px 4px}
+ .baybody .contact b{font-size:14px}
+}
+@media(max-height:535px){.bayhero{padding:14px 18px}.bayhero h2{font-size:21px;margin:3px 0 8px}.baybody{padding:12px 14px}#market button.offer{padding:5px 10px}}

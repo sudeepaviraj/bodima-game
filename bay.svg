@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 152" preserveAspectRatio="xMaxYMid slice">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#433472"/><stop offset=".62" stop-color="#dc6976"/><stop offset="1" stop-color="#ffca78"/></linearGradient>
+ <linearGradient id="haze" x1="0" x2="1"><stop stop-color="#19233e"/><stop offset=".34" stop-color="#1b2443" stop-opacity=".94"/><stop offset=".72" stop-color="#302341" stop-opacity="0"/></linearGradient>
+ <path id="palm" d="M-5 0Q6-39-2-81L-4-84Q-7-72-23-59L-19-70L-30-60Q-23-81-6-84Q-25-85-41-73Q-34-93-8-87Q-20-98-36-95Q-17-106-4-90Q-3-107 11-112L5-99L9-100L0-88Q25-106 35-88Q15-95 4-85Q33-87 37-64Q21-76 17-75L21-71L2-82Q16-66 6-52L6-63L2-60L0-80Q8-40 4 0Z"/>
+</defs>
+<path fill="url(#sky)" d="M0 0h560v152H0z"/>
+<circle fill="#ffdc86" cx="413" cy="67" r="38"/>
+<path fill="#fa8d76" d="M362 70h97v2h-97zm9 7h89v3h-89zm-9 9h93v5h-93z"/>
+<path fill="#965273" d="M236 92l46-44 31 21 24-15 41 28 14-7 24 16 71-37 73 18v45H236z"/>
+<path fill="#554568" d="M241 57l45 12 17-3 43 21 17-6 22 10 16-2 30 10 43-19 34 3 52-17v40H241z"/>
+<path fill="#433d65" d="M0 101h560v51H0z"/>
+<g fill="#eb8b77"><path d="M352 101h115l-44 3H378zm14 7h83l-44 2zm15 7h65l-22 2h-31zm17 8h37l-19 2zm-10 8h43l-11 2zM319 112h26v1h-26zm126 3h18v1h-18z"/></g>
+<g fill="#232642"><path d="M0 94l304-5 29 12 12 11 21 6-36 4-12 4 40 12 41 14H0zm405 60 64-26-11-8 50-12 52-11v57z"/><use href="#palm" transform="translate(498,136) rotate(-12) scale(1.07)"/><use href="#palm" transform="translate(506,142) rotate(19) scale(.83)"/><use href="#palm" transform="translate(316,120) rotate(13) scale(.8)"/><use href="#palm" transform="translate(294,116) rotate(-18) scale(.96)"/>
+<path d="M424 118h37l-7 5h-21zm17-2V87l-13 29zm3 0V94l12 22z"/>
+</g>
+<g fill="#fff4cb"><circle cx="323" cy="12" r="1.1"/><circle cx="359" cy="36" r="1.3"/><circle cx="378" cy="19" r="1.1"/><circle cx="424" cy="12" r="1"/><circle cx="446" cy="23" r="1"/><circle cx="340" cy="23" r=".9"/><circle cx="362" cy="97" r="1"/><circle cx="368" cy="98" r="1"/><circle cx="379" cy="98" r="1"/><circle cx="388" cy="99" r="1"/><circle cx="468" cy="96" r="1"/></g>
+<path fill="url(#haze)" d="M0 0h560v152H0z"/>
+</svg>

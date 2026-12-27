@@ -1,0 +1,67 @@
+#panel.choosing{padding:18px 22px}
+#panel.choosing .portraits #roster canvas{height:clamp(76px,calc(30dvh - 140px),184px)}
+#panel.choosing .portraits #roster button{padding:0 0 6px}
+#panel.choosing .portraits #roster b{font-size:13px}
+#panel.choosing #viewBar{margin-bottom:11px}
+#panel.choosing #mapHint{font-size:14px;margin:9px 0 12px}
+#panel.choosing #mapFoot{margin:10px 0 0;font-size:13px;color:#d3c6c0}
+.roomRow,#chat,#joinForm{display:flex;align-items:center;gap:8px}
+.roomRow button,#chat button,#joinForm button{height:39px;width:auto;padding:0 15px;font-weight:700;font-size:14px;gap:7px}
+#modes{padding:4px;border-radius:26px;border:1px solid #f2dbc917;background:#11111e75;gap:0}
+#modes button{background:none;border:0;flex:1;padding:0 6px;box-shadow:none;height:34px}
+#modes svg{width:18px;height:18px}
+#modes button:hover{background:#494657}
+#modes [aria-pressed=true],#chat button,#joinForm button,#copyLink,#resume{background:var(--sun);color:#2a1f27}
+#share,#joinForm{margin:10px 0}
+#panel input{min-width:0;width:100%;font:14px inherit;font-family:inherit;font-size:14px;background:#13131f;color:white;border:var(--border);padding:11px 13px;border-radius:11px;user-select:text;outline-color:#ffdfa0}
+#panel #roomLink{color:#ffe4b1}
+#roomStatus,#connection{color:#ffcc94;font-size:14px;margin:8px 0}
+#roster .taken{position:relative;cursor:default;transform:none}
+#roster .taken canvas{filter:brightness(.54) saturate(.55)}
+#roster .taken::before{position:absolute;content:'Playing';color:#aef0cb;top:11px;border-radius:15px;background:#141828ee;padding:4px 12px;z-index:2;font-size:13px}
+#panel.choosing #roster .taken:hover{box-shadow:none}
+#roster .taken b{color:#adcdbf}
+#party{width:auto;padding:0 14px;gap:7px;font-size:14px;font-weight:bold}
+#party i,#liveList i{display:inline-block;background:#89efb0;width:8px;height:8px;border-radius:100%;box-shadow:0 0 10px #84eeb580}
+#party.retry i{background:#ff9f69}
+#partyPage h2{margin:7px 0 17px}
+.roomOverline{font-size:11px;color:var(--sun);letter-spacing:1.85px;font-weight:700}
+#panel:has(#partyPage:not([hidden])){width:min(94vw,490px);padding:25px}
+#liveList{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 17px}
+#liveList span{font-size:14px;font-weight:600;background:#37374c;padding:6px 12px;border-radius:22px}
+#liveList i{margin-right:8px}
+#messages{overflow-y:auto;height:clamp(110px,28dvh,310px);border-radius:15px;background:#141321a6;padding:13px;margin:14px 0 8px;line-height:1.45;font-size:15px;overflow-wrap:anywhere;user-select:text}
+#messages:empty:before{content:"Chat with everyone in the shared world.";color:#b3abbd;font-size:14px}
+#messages strong{font-size:14px;color:#ffd88c;margin-right:9px}
+#messages div+div{margin-top:9px}
+#partyPage>.roomRow{margin-top:17px;justify-content:space-between}
+#touchPunch{position:absolute;right:95px;bottom:max(30px,env(safe-area-inset-bottom));width:56px;height:56px;font-weight:bold;font-size:13px}
+.riding #touchPunch{display:none}
+#toast{white-space:normal;width:max-content;max-width:92vw;overflow-wrap:anywhere;text-align:center}
+@media(max-width:600px){
+ #panel.choosing{padding:15px 12px!important}
+ #modes button{font-size:12px;padding:0 3px}
+ #modes button svg{display:none}
+ #panel.choosing .portraits #roster{gap:7px}
+ #panel.choosing .portraits #roster canvas{height:min(26vw,120px)}
+ #panel.choosing .portraits #roster b{font-size:11px}
+ #panel.choosing .portraits #roster span{font-size:15px}
+ #party{padding:0 7px;font-size:12px;gap:4px}
+ #party i{width:6px;height:6px}
+}
+#kitRows{display:grid;gap:7px;margin:18px 0 3px}
+#kitRows button{justify-content:space-between;text-align:left;gap:15px;padding:13px 16px;width:100%;height:auto;min-height:47px;border-radius:14px;background:#313247;border:1px solid #ffffff14}
+#kitRows button:disabled{opacity:.76}
+#kitRows strong{color:#a2f6d5;text-align:right;font-size:14px}
+#kitRows button:enabled:hover{background:#395264;transform:none}
+#kitInfo,#onlineState{color:#c7bfcc;font-size:14px;line-height:1.5}
+#panel:has(#kit:not([hidden])){width:min(475px,94vw);padding:27px}
+#kit h2{margin:7px 0}
+#readout:has(#vitals:empty){display:none}
+#readout{position:absolute;top:142px;right:26px;text-align:right;display:grid;justify-items:end;gap:6px;font-size:13px;letter-spacing:.25px;font-weight:bold}
+#vitals,#gearKey{background:#171624da;color:#ffebce;border-radius:18px;min-height:27px;padding:7px 13px;white-space:pre;box-shadow:0 1px 5px #16172a36}
+#vitals.danger{background:#802535;color:#ffe296}
+#gearKey{color:#b6f3dc;font-size:13px;width:auto;height:auto;pointer-events:auto}
+#hold{position:absolute;inset:0;pointer-events:auto;display:grid;place-content:center;background:#101829c4;font-size:clamp(18px,2.4vw,40px);text-align:center;color:#ffdb9c;font-weight:bold}
+#routeChoice{margin-block:7px}
+@media(max-width:780px){#readout{right:12px;top:auto;bottom:124px;gap:2px}#vitals,#gearKey{font-size:11px;padding:6px 9px;min-height:20px}#modes{flex-wrap:wrap}}
