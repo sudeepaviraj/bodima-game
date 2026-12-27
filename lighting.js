@@ -6,7 +6,7 @@ function valleyLighting(T,renderer,world,view,land){
  const supported=!!renderer?.capabilities.isWebGL2;
  const shadows=supported?new T.OrthographicCamera(-22,22,22,-22,.25,128):null;
  const high=()=>land.detail!==false;
- let depthTarget,screen,frame,finish,quadCamera,depth,centre=new T.Vector3(),last=-10;
+ let depthTarget,screen,frame,finish,quadCamera,depth,centre=new T.Vector3();
  const lamps=Array.from({length:6},()=>new T.Vector3(0,-100,0));
  const uniforms={beam:{value:sunDirection},localLight:{value:lamps},shadeProjection:{value:shadowMatrix},atlas:{value:null},rich:{value:0},seconds:{value:0}};
  function target(size){
@@ -56,11 +56,14 @@ function valleyLighting(T,renderer,world,view,land){
      shine+=hot*smoothstep(.685,.97,val(hot));
     }
     c*=vec3(1.)-min(.33,ao*.037)*vec3(1.,.91,.72);
-    c+=shine*(.017+.021*dusk);
-    c=mix(vec3(val(c)),c,1.085);
-    c=(c-.45)*1.065+.45;
-    c+=vec3(.013,.018,.039)*(1.-smoothstep(.08,.48,val(c)));
-    c+=vec3(.04,.009,-.01)*smoothstep(.36,.94,val(c))*(.46+warmth);
+    c+=shine*(.012+.013*dusk);
+    c=mix(vec3(val(c)),c,1.035);
+    c=(c-.42)*1.055+.42;
+    c+=vec3(.009,.015,.033)*(1.-smoothstep(.08,.48,val(c)));
+    c+=vec3(.035,.011,-.008)*smoothstep(.36,.94,val(c))*(.35+warmth);
+    float vignette=smoothstep(.28,.85,length((st-.5)*vec2(1.,.82)));
+    c*=1.-.10*vignette;
+    c=c/(1.+max(c-vec3(.72),vec3(0.))*.35);
     gl_FragColor=vec4(clamp(c,0.,1.),1.);
    }`
   });
@@ -111,7 +114,17 @@ function valleyLighting(T,renderer,world,view,land){
       c=mix(c,haze,fresnel*.59);
       c+=vec3(1.,.87,.54)*pow(max(0.,dot(reflect(-beam,normal),sight)),62.)*sun;
       c+=vec3(.42,.65,.67)*max(0.,ripple-.728)*.58;
-     }`:''}
+     }
+     ${b.ground?`
+     if(!wet&&across<70.){
+      float grass=smoothstep(-.035,.11,c.g-c.r)*smoothstep(.46,.85,abs(n.y));
+      vec2 g=point.xz;
+      float coarse=noise(g*.48),fine=noise(g*4.2);
+      float detail=(coarse-.5)*.21+(fine-.5)*.14;
+      float distanceFade=1.-smoothstep(20.,70.,across);
+      c*=1.+detail*grass*distanceFade;
+      c=mix(c,c*vec3(.89,1.025,.84),grass*coarse*.16*distanceFade);
+     }`:''}`:''}
     }`:''}
    ${outdoor?'c=mix(c,haze,clamp((across-17.)*.00453,0.,.948));':''}
    ${b.sky?`float disc=dot(normalize(point-cameraPosition),beam);
@@ -147,6 +160,10 @@ function valleyLighting(T,renderer,world,view,land){
      q+=dot(q,q.yzx+33.33);
      return fract((q.x+q.y)*q.z);
     }
+    float noise(vec2 p){
+     vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+     return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);
+    }
     void main(){${code}}`
   })
  }
@@ -158,8 +175,9 @@ function valleyLighting(T,renderer,world,view,land){
   const eye=view.position;
   uniforms.rich.value=1;uniforms.seconds.value=land.elapsed||0;
   sunDirection.set(-cos(angle),Math.max(.23,sin(angle)),.26*cos(angle)+.055).normalize();
-  if(!hidden&&day>.005&&(Math.abs(time-last)>.05||land.elapsed!==draw.tick||centre.distanceToSquared(eye)>1)){
-   draw.tick=land.elapsed;last=time;
+  const elapsed=land.elapsed||0;
+  if(!hidden&&day>.005&&(draw.tick===undefined||elapsed<draw.tick||elapsed-draw.tick>=.1)){
+   draw.tick=elapsed;
    centre.set(Math.round(eye.x*2)*.5,Math.round(eye.y),Math.round(eye.z*2)*.5);
    shadows.position.copy(centre).addScaledVector(sunDirection,61);
    shadows.lookAt(centre);shadows.updateMatrixWorld();
@@ -182,5 +200,35 @@ function valleyLighting(T,renderer,world,view,land){
  }
  return {material,draw,supported}
 }
-if(typeof module!=='undefined')module.exports=valleyLighting;
+// Approximate the missing baked interior light using the actual surface
+// normals and each room's lamps. This is calculated once at startup.
+function fallbackLighting(model){
+ const bytes=new Uint8Array(model.total*7),lampsByZone=Array.from({length:8},()=>[]),cool=[3,4,7],warm=[17,10,4];
+ for(const lamp of model.lamps||[])if(lampsByZone[lamp[3]])lampsByZone[lamp[3]].push(lamp);
+ const room=(x,z)=>x>2.65?7:z<0?1:z<6.45?0:z>17.71?6:x< -1.21?2:z<10.36?3:z<14.27?5:4;
+ let k=0;
+ for(const item of model.items)for(let i=0;i<item.codes.length;i++){
+  const j=i*3,x=item.xyz[j],y=item.xyz[j+1],z=item.xyz[j+2];
+  const nx=item.norm[j],ny=item.norm[j+1],nz=item.norm[j+2],zone=room(x,z);
+  const facing=Math.max(.55,Math.min(1.2,.79+.16*ny+.12*nx-.07*nz));
+  const contact=.78+.22*Math.min(1,Math.max(0,y)/.7);
+  let light=0;
+  for(const [lx,ly,lz] of lampsByZone[zone]){
+   const dx=lx-x,dy=ly-y,dz=lz-z,d2=dx*dx+dy*dy+dz*dz;
+   const diffuse=Math.max(.18,(nx*dx+ny*dy+nz*dz)/Math.sqrt(Math.max(.01,d2)));
+   light=Math.max(light,(.32+.68*diffuse)/(1+.18*d2))
+  }
+  const ambient=(.24+.07*Math.max(0,ny))*facing*contact;
+  const lit=ambient+.27*facing+.52*light;
+  const color=item.codes[i];
+  for(let channel=0;channel<3;channel++){
+   const base=color>>(16-channel*8)&255;
+   bytes[k+channel]=Math.min(255,base*ambient+cool[channel]);
+   bytes[k+3+channel]=Math.min(255,base*lit+warm[channel]*light)
+  }
+  bytes[k+6]=zone;k+=7
+ }
+ return bytes
+}
+if(typeof module!=='undefined'){module.exports=valleyLighting;module.exports.fallbackLighting=fallbackLighting}
 

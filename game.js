@@ -40,7 +40,8 @@ function run(model,lightData){
  $('toggleCast').onclick=()=>showCast(!$('mapPage').classList.contains('portraits'));
  const spots=[[1.483,5.66,.412,-.15],[-1.843,-.165,-.744,-.302],[-1.876,6.96,-2.918,-.091],[-.678,7.98,-1.804,-.432],[-.53,15.565,-2.492,-.254],[-.67,11.828,-2.043,-.426],[-1.992,18.015,-2.872,-.252],[5.456,5.782,1.488,-.12]];
  const taps=new Set(),keys=new Set(),panel=$('panel'),allBlocks=[...model.walls,...model.blocks];
- let yaw=0,pitch=0,crouch=false,t=0,zone=0,pet=0,aim=null,locked=false,drag=null,joyX=0,joyY=0,walk=0,toastTimer=0,changed=true,lastMouse=0;
+ let yaw=0,pitch=0,crouch=false,t=0,zone=0,pet=0,aim=null,locked=false,drag=null,joyX=0,joyY=0,walk=0,toastTimer=0,changed=true,lastMouse=0,lastGrenade=-10000;
+ const blasts=[];
  const targetDir=new V(),ray=new V(),test=new V();
  let speedFactor=1,paused=false,lastHint='';
  // Movement, menus and activity cameras all use the selected resident.
@@ -85,6 +86,11 @@ function run(model,lightData){
    }
   }
   if(Array.isArray(state.crowd))ctrl.sharedCrowd=state.crowd;
+  ctrl.grenades=(state.grenades||[]).map(g=>({...g,start:(g.thrownAt-state.created)/1000}));
+  for(const building of land.destructibleBuildings){
+   const when=state.collapsed?.[building.id];
+   if(Number.isFinite(when)&&building.collapsedAt===null)building.collapsedAt=(when-state.created)/1000
+  }
   let relight=false;
   for(let i=0;i<lights.length;i++){
    const on=!!(state.lights&(1<<i));
@@ -108,6 +114,14 @@ function run(model,lightData){
   }
  }
  function receive(e){
+  if(e.kind==='explosion'){
+   try{const point=JSON.parse(e.detail);if(Array.isArray(point)&&point.length===3&&point.every(Number.isFinite)){
+    blasts.push({x:point[0],y:point[1],z:point[2],at:performance.now()});
+    const foot=ctrl.officerFoot;if(foot&&!foot.defeated&&Math.hypot(foot.x-point[0],foot.z-point[2])<6)damageOfficer(foot,4);
+    tone(74,.5,.22,26,'sawtooth');show('Explosion!',1)
+   }}catch{}
+   return
+  }
   if(e.kind==='admin_command'){applyAdminCommand(e.detail);return}
   if(e.kind==='wake'){life.wake(life.actors[+e.detail.slice(1)],t);return}
   if(e.kind==='revive'){show(life.actors[e.slot].name+' revived '+life.actors[+e.detail]?.name,3);return}
@@ -148,6 +162,31 @@ function run(model,lightData){
   if(!foot.hp){foot.defeated=true;foot.defeatedAt=performance.now();wanted=min(5,wanted+1);show('Officer down · More police may come',3)}
   else show('Officer hit',1.3);
   network.nudge()
+ }
+ function throwGrenade(){
+  if(!ctrl.actor||custody||ctrl.actor.knocked||ctrl.riding||ctrl.action||panel.open||network.ended)return;
+  if(!network.playing)return show('Join the shared world to throw grenades.');
+  const now=performance.now();if(now-lastGrenade<2500)return show('Wait before throwing another grenade.',1);
+  let x=p.x,z=p.z;
+  for(let d=.3;d<=15;d+=.3){
+   const nx=p.x-Math.sin(yaw)*d,nz=p.z-Math.cos(yaw)*d;
+   if(!canStep(nx,nz))break;
+   x=nx;z=nz
+  }
+  const ground=inHouse(x,z)?0:land.surfaceAt(x,z,alt);
+  if(Math.abs(ground-alt)>3)return show('Cannot throw there.');
+  lastGrenade=now;network.send('grenade',[x,z,p.x,p.z,ground]);show('Grenade thrown · Take cover!',2)
+ }
+ function explosionEffects(){
+  const now=performance.now();
+  for(let i=blasts.length-1;i>=0;i--){
+   const blast=blasts[i],age=(now-blast.at)/1000;if(age>1.3){blasts.splice(i,1);continue}
+   test.set(blast.x,blast.y+.8,blast.z);const distance=test.distanceTo(cam.position);test.project(cam);
+   if(test.z<0||test.z>1||Math.abs(test.x)>1.4||Math.abs(test.y)>1.4)continue;
+   const x=(test.x+1)*innerWidth/2,y=(1-test.y)*innerHeight/2,r=clamp(innerHeight*(1.8+age*3)/max(2,distance),15,innerHeight*.8);
+   const gradient=ink.createRadialGradient(x,y,0,x,y,r);gradient.addColorStop(0,'rgba(255,255,210,.95)');gradient.addColorStop(.28,'rgba(255,185,55,.85)');gradient.addColorStop(.6,'rgba(220,72,24,.5)');gradient.addColorStop(1,'rgba(70,55,50,0)');
+   ink.save();ink.globalAlpha=Math.max(0,1-age/1.3);ink.fillStyle=gradient;ink.beginPath();ink.arc(x,y,r,0,2*PI);ink.fill();ink.restore()
+  }
  }
  function punch(){
   if(custody||ctrl.actor?.knocked||panel.open||!ctrl.actor||network.ended)return;
@@ -671,6 +710,7 @@ function run(model,lightData){
   if(k==='q'||k==='r'){e.preventDefault();if(!e.repeat)(k==='q'?actions:choose)();return}
   if(network.playing&&['w','a','s','d'].includes(k)&&!e.repeat)network.nudge();
   if(k==='x'&&!e.repeat){punch();return}
+  if(k==='z'&&!e.repeat){throwGrenade();return}
   if(k==='g'&&!e.repeat)swapCamera();
   if(k==='k'&&!e.repeat)detail();
   if(k.startsWith('arrow')||k===' ')e.preventDefault();
@@ -696,6 +736,7 @@ function run(model,lightData){
  canvas.oncontextmenu=e=>e.preventDefault();
  $('hint').oncontextmenu=e=>e.preventDefault();
  $('touchPunch').onclick=punch;
+ $('touchGrenade').onclick=throwGrenade;
  canvas.onpointerdown=e=>{
   if(e.button!==0||panel.open)return;
   if(locked){punch();return}
@@ -1527,7 +1568,7 @@ function run(model,lightData){
  function render(now,moving){
   market.update();land.clock=minOfDay;land.elapsed=t;
   land.update(t,ctrl.actor,cam,minOfDay,day,ctrl);
-  engine.draw(moving,t,day,warm);effects();climate();combatEffects();dialogue();bearing();
+  engine.draw(moving,t,day,warm);effects();climate();explosionEffects();combatEffects();dialogue();bearing();
   if(ctrl.outside){
    updateRoom();roadHint();
    if(now-lastMini>133||lastMini<0){valleyMap($('mini').getContext('2d'),land,p,yaw,false,true,ctrl.riding);lastMini=now}
@@ -1628,14 +1669,13 @@ function run(model,lightData){
   render(now,changed||now-lastMouse<127);
   requestAnimationFrame(frame)
  }
- // Admin access is checked by the server; the console function only opens UI.
- let adminToken='';
+ // Debug controls are available to any player who opens the console menu.
  const adminDialog=document.createElement('dialog');adminDialog.id='adminDebug';
  adminDialog.setAttribute('aria-label','Admin debugging');
  Object.assign(adminDialog.style,{maxWidth:'min(560px,90vw)',maxHeight:'85vh',overflow:'auto',padding:'20px',border:'1px solid #667',borderRadius:'12px',background:'#18202b',color:'#fff',fontFamily:'sans-serif'});
- adminDialog.innerHTML='<h2>Admin debugging</h2><p>Sign in to use player and world controls.</p><form id="adminLogin"><label>Password <input id="adminPassword" type="password" autocomplete="current-password" required></label> <button type="submit">Sign in</button></form><div id="adminControls" hidden><label>Player <select id="adminTarget"></select></label> <button type="button" id="adminRefresh">Refresh players</button><div id="adminActions" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px"></div></div><p id="adminStatus" role="status"></p><button type="button" id="adminClose">Close</button>';
+ adminDialog.innerHTML='<h2>Debugging</h2><div id="adminControls"><label>Player <select id="adminTarget"></select></label> <button type="button" id="adminRefresh">Refresh players</button><div id="adminActions" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px"></div></div><p id="adminStatus" role="status"></p><button type="button" id="adminClose">Close</button>';
  document.body.append(adminDialog);
- const adminStatus=adminDialog.querySelector('#adminStatus'),adminControls=adminDialog.querySelector('#adminControls'),adminLogin=adminDialog.querySelector('#adminLogin'),adminTarget=adminDialog.querySelector('#adminTarget');
+ const adminStatus=adminDialog.querySelector('#adminStatus'),adminTarget=adminDialog.querySelector('#adminTarget');
  function refreshAdminPlayers(){
   const previous=adminTarget.value;adminTarget.replaceChildren();
   for(const id of [ctrl.actor?.id,...ctrl.peers.keys()].filter(id=>Number.isInteger(id)).sort((a,b)=>a-b)){
@@ -1645,25 +1685,13 @@ function run(model,lightData){
  }
  adminDialog.querySelector('#adminRefresh').onclick=refreshAdminPlayers;
  adminDialog.querySelector('#adminClose').onclick=()=>adminDialog.close();
- adminDialog.addEventListener('close',()=>{
-  const token=adminToken;adminToken='';adminControls.hidden=true;adminLogin.hidden=false;adminDialog.querySelector('#adminPassword').value='';adminStatus.textContent='';
-  if(token)fetch('/api/admin/logout',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:'{}',keepalive:true}).catch(()=>{})
- });
- adminLogin.onsubmit=async e=>{
-  e.preventDefault();adminStatus.textContent='Signing in…';
-  const input=adminDialog.querySelector('#adminPassword');
-  try{
-   const res=await fetch('/api/admin/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({password:input.value}),cache:'no-store'});
-   const result=await res.json();input.value='';if(!res.ok)throw new Error(result.error||'Sign-in failed.');
-   adminToken=result.token;adminLogin.hidden=true;adminControls.hidden=false;refreshAdminPlayers();adminStatus.textContent='Signed in · Session expires in 15 minutes.'
-  }catch(err){input.value='';adminStatus.textContent=err.message}
- };
+ adminDialog.addEventListener('close',()=>{adminStatus.textContent=''});
  for(const [action,label] of [['status','World status'],['heal','Heal player'],['knockdown','Knock down player'],['release','Release from jail'],['fuel','Repair and refuel'],['cash','Add Rs 10,000'],['weapons','Weapons + ammo'],['wanted','Add wanted level'],['clear_wanted','Clear pursuit'],['boarding','Teleport: boarding'],['hospital','Teleport: hospital'],['police','Teleport: police'],['bay','Teleport: bay'],['city','Teleport: city'],['lights_on','All lights on'],['lights_off','All lights off'],['open_gates','Open gates']]){
   const button=document.createElement('button');button.type='button';button.textContent=label;
   button.onclick=async()=>{
    button.disabled=true;adminStatus.textContent='Sending…';
    try{
-    const target=Number(adminTarget.value),result=await network.adminAction(adminToken,action,target);
+    const target=Number(adminTarget.value),result=await network.adminAction(action,target);
     if(target===ctrl.actor.id&&!['status','lights_on','lights_off','open_gates','knockdown'].includes(action))applyAdminCommand(action);
     adminStatus.textContent=action==='status'?`${result.players} online · ${result.traffic} traffic vehicles · simulation leader ${life.actors[result.trafficLeader]?.name||'none'}`:'Command sent.'
    }catch(err){adminStatus.textContent=err.message}
@@ -1673,7 +1701,7 @@ function run(model,lightData){
  }
  window.openAdminMenu=()=>{
   if(!network.playing||!ctrl.actor){show('Join the shared world before opening admin tools.');return}
-  if(panel.open)panel.close();stop();if(!adminDialog.open)adminDialog.showModal()
+  if(panel.open)panel.close();stop();refreshAdminPlayers();if(!adminDialog.open)adminDialog.showModal()
  };
  if(new URLSearchParams(location.search).has('crashtest')){
   const button=document.createElement('button');button.textContent='Test traffic crash';
@@ -1699,16 +1727,7 @@ async function start(){
  const media=districtV11.prepare(),request=fetch('baked.bin?v=day13x');const model=boarding(THREE);let res=await request;
  let lighting;
  if(res.ok)lighting=new Uint8Array(await res.arrayBuffer());
- else {
-  lighting=new Uint8Array(model.total*7);let k=0;
-  for(const item of model.items)for(const color of item.codes){
-   for(let channel=0;channel<3;channel++){
-    const value=color>>(16-channel*8)&255;
-    lighting[k+channel]=value*.30;lighting[k+3+channel]=value*.72
-   }
-   lighting[k+6]=2;k+=7
-  }
- }
+ else lighting=fallbackLighting(model);
  await media;run(model,lighting)
  }catch(e){$('status').textContent=e.message+' Reload to try again.';console.error(e)}
 }

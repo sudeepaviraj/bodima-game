@@ -30,27 +30,32 @@ which can pause or temporarily lose authority during a connection interruption.
 Run the server and persistence checks with:
 
 ```
-node --test shared-world.test.cjs world-persistence.test.cjs
+node --test shared-world.test.cjs world-persistence.test.cjs grenades.test.cjs lighting.test.cjs
 ```
+
+Grenades: press `Z` on desktop or use the Grenade touch button. Blasts knock
+down nearby players and pedestrians using the existing revive/recovery rules.
+The destructible buildings are village houses from the district plan; other
+buildings and the boarding house are not destructible. A collapsed house remains
+collapsed in the shared world and is included in Redis snapshots when enabled.
+
+Graphics: the default High mode includes procedural ground detail and the
+enhanced lighting pass on WebGL 2. Press `K` to switch to Performance mode if
+the frame rate drops. If the original baked lighting file is unavailable, the
+game estimates interior lighting from the room geometry and lamps.
 
 ## Admin debugging
 
-Admin access is disabled unless the server is started with an `ADMIN_PASSWORD`
-of at least 12 characters. Set it in the server environment or secret manager;
-do not put it in a source file or send it to players. Once signed in to the game,
-open the browser developer console and run:
+Once you have joined the game, open the browser developer console and run:
 
 ```js
 openAdminMenu()
 ```
 
-Enter the password in the menu, choose an online player, and use the buttons.
-The server checks every command and the session expires after 15 minutes. This
-is one shared admin password, not a full account or role system. Remote admin
-requests require HTTPS. When an HTTPS reverse proxy connects to the Node server
-over loopback, set `ADMIN_TRUST_PROXY=1` and ensure that only the trusted proxy can
-reach the Node server. Admin actions that affect a player's local inventory or
-movement still rely on that player's client; this prototype is not cheat-proof.
+Choose an online player and use the buttons. There is no password or admin
+authorization: every connected player can invoke these commands, including on
+other players. Use this only on a trusted development server. Actions affecting
+a player's local inventory or movement still rely on that player's client.
 
 The server and static files must be restarted/redeployed to use new server code.
 An in-memory world is lost when restarted. The current Redis endpoint must be
