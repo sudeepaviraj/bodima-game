@@ -92,7 +92,7 @@ const districtV11=(()=>{
    try{let pic=new Image();pic.src=n+'.jpg';await pic.decode();photos[n]=pic}catch{}
   }))
  }
- function build({tile,box,face,rod,ball,label,roof,block,tree,palm,shrub,floorY,road,tint,make,rr,pick,bulb,person,shops,routes,sign}){
+ function build({tile,box,face,rod,ball,label,roof,block,tree,palm,shrub,floorY,road,tint,make,rr,pick,bulb,person,shops,routes,sign,beginBuilding,endBuilding}){
   const chalk=0xf8f4e8,ink=0x243545,leaf=0x287747,clay=0xb84932,steel=0x637785,teal=0x146959;
   function panel(pic,a,b,c,d){
    if(!photos[pic])return;
@@ -566,6 +566,8 @@ const districtV11=(()=>{
    }
    if(k==='stupa'||k==='temple')return temple(p);
    if(!goods[k]){
+    const destructible=k==='house'&&plots.includes(p)&&beginBuilding;
+    if(destructible)beginBuilding(p,plots.indexOf(p),y);
     const levels=k==='school'||k==='flat'?2:1,h=levels*3.07,paint=pick([0xefca98,0xd49e73,0xecddbd,0xb8d8b8,0xc0c4dc]);
     b(paint,0,h/2-.35,0,w,h+.7,d);block(x,z,w,d,h+2);
     b(0x826658,0,.18,0,w+.05,.36,d+.06);
@@ -582,6 +584,7 @@ const districtV11=(()=>{
      label(name,x,y+2.97,edge+.63,5.36,.72,0,'#315664');
     }
     for(let t of [-1,1])if(!road(x+t*half,edge,1.35))shrub(x+t*(half-.48),edge,.69,true);
+    if(destructible)endBuilding();
     return
    }
    let [item,price,col,sub]=goods[k];const grocery=k==='grocer'||k==='market',green=0x205e55;

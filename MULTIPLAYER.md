@@ -50,9 +50,21 @@ destination to collect. Parking ends the fare without payment. The first
 checkpoint offense earns one warning per character. After that, ignoring a
 stop starts a pursuit and carrying weed through a search leads to custody.
 
+## Grenades and graphics
+
+Press `Z` on desktop or use the Grenade touch button. Blasts knock
+down nearby players and pedestrians using the existing revive/recovery rules.
+Only village houses can collapse. Collapsed houses stay that way in the shared
+world and are included in Redis snapshots when enabled.
+
+The default High mode includes procedural ground detail and the
+enhanced lighting pass on WebGL 2. Press `K` to switch to Performance mode if
+the frame rate drops. If the original baked lighting file is unavailable, the
+game estimates interior lighting from the room geometry and lamps.
+
 ## Testing
 
-Run all checks from the project folder with `node --test`. The valley test
+Run all checks, including grenades and lighting, from the project folder with `node --test`. The valley test
 uses the game geometry and traffic simulator with canvas text drawing stubbed.
 
 For a private, temporary game, run `node playtest.cjs` and open

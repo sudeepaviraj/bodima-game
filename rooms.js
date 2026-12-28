@@ -101,6 +101,7 @@ function valleyRooms({$,life,ctrl,choose,page,openPanel,show,takeOver,spawn,pose
    if(event.id<=cursor)continue;
    cursor=event.id;
    if(event.kind==='chat')chat(event,first);
+   else if(event.kind==='explosion'){if(!first&&data.now-event.sent<2500)receive(event)}
    else if(event.kind==='admin_command'){if(event.recipient===ctrl.actor.id&&event.recipientPid===pid)receive(event)}
    else if(!first&&event.slot!==ctrl.actor.id&&(event.kind==='gift'||data.now-event.sent<2500))receive(event)
   }

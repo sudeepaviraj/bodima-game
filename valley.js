@@ -11,12 +11,14 @@ function valley(T){
  const rgb=(r,g,b)=>min(255,max(r,0))<<16|min(255,max(g,0))<<8|min(255,max(b,0))|0;
  const tint=(c,f)=>rgb((c>>16)*f,(c>>8&255)*f,(c&255)*f+max(0,1-f)*19);
  const blend=(a,b,f)=>rgb(mix(a>>16,b>>16,f),mix(a>>8&255,b>>8&255,f),mix(a&255,b&255,f));
- const list=[],batches=new Map(),blocks=[],trunks=[],routes=[],animations=[];
+ const list=[],batches=new Map(),blocks=[],trunks=[],routes=[],animations=[],destructibleBuildings=[];
+ let construction=null;
  let q;
  function make(dynamic=false,sky=false,range=Infinity){
   q={xyz:[],idx:[],uv:[],colors:[],matrix:new M(),both:true,dynamic,sky,range,fog:!sky};list.push(q);return q
  }
  function tile(x,z,range=Infinity){
+  if(construction){q=construction.batch;return}
   const k=floor(x/30)+','+floor(z/30)+','+range;
   if(!batches.has(k))batches.set(k,make(false,false,range));
   q=batches.get(k)
@@ -69,7 +71,11 @@ function valley(T){
    if(j)q.idx.push(a,b,a+n);if(j<k-1)q.idx.push(b,a+n,b+n)
   }
  }
- function block(x,z,w,d,h=20){blocks.push([x-w/2,z-d/2,x+w/2,z+d/2,h])}
+ function block(x,z,w,d,h=20){const entry=[x-w/2,z-d/2,x+w/2,z+d/2,h];if(construction)entry.building=construction;blocks.push(entry)}
+ function beginBuilding(plot,id,y){
+  const batch=make(true,false,234);construction={id,x:plot.x,z:plot.z,y,batch,collapsedAt:null};destructibleBuildings.push(construction)
+ }
+ function endBuilding(){construction=null}
  function label(text,x,y,z,w,h,angle,bg,fg='#fff2cb',sub=''){
   let old=q;make();let c=document.createElement('canvas');c.width=512;c.height=max(68,Math.round(512*h/w));
   let g=c.getContext('2d'),H=c.height;
@@ -170,6 +176,8 @@ function valley(T){
   face([a,b,c,d].map(color),a,b,c,d);
   if(x===459){const m=[x,height(x,z+3),z+3];face(color(m),a,m,d)}
  }
+ // Ground batches get a subtle procedural surface in the high graphics mode.
+ for(const batch of list)batch.ground=true;
  // Sample the actual ground triangles for feet, tyres and small plants.
  function floorY(x,z){
   const h=x>=459?6:3,o=x>=459?459:0,i=floor((x-o)/h)*h+o,j=floor(z/h)*h,u=(x-i)/h,v=(z-j)/h;
@@ -685,7 +693,7 @@ function valley(T){
    rod(0x84848d,[s*.076,0,0],[s*.076,.226*cos(j*tau/9),.226*sin(j*tau/9)],.013,.015,4,false)
   }
  }
- const extras=(typeof module!=='undefined'?require('./town.js'):townLife)({plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile,roof,block,shade,tree,shrub,palm,road,blocks,trunks,surface,floorY,stores,animations,frame,bike,fleet,rr,rand,pick,tint,art:typeof artwork==='function'?artwork:null});
+ const extras=(typeof module!=='undefined'?require('./town.js'):townLife)({plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile,roof,block,shade,tree,shrub,palm,road,blocks,trunks,surface,floorY,stores,animations,frame,bike,fleet,rr,rand,pick,tint,art:typeof artwork==='function'?artwork:null,beginBuilding,endBuilding});
  (typeof module!=='undefined'?require('./street-art.js'):streetArt)({plan,make,tile,box,face,ball,rod,roof,label,rr,pick,rand,block,tree,palm,shrub,floorY,road,tint,shops:extras.data.shops,lamps:extras.data.lamps,animations});
  // West road equipment counter. The display uses the carried prop designs.
  function equipment(type,x,y,z,dir=1){
@@ -732,6 +740,19 @@ function valley(T){
  function update(t,actor,camera,clock=990,day=1,control={}){
   control.checks=this.checks;
   this.peers=control.peers;this.police=[...(control.patrols||[]),control.officer].filter(Boolean);
+  for(const building of destructibleBuildings)if(building.collapsedAt!==null){
+   const amount=Math.min(1,Math.max(0,(t-building.collapsedAt)/1.4));
+   const scale=1-.82*(amount*amount*(3-2*amount));
+   building.batch.matrix.makeTranslation(0,building.y,0).multiply(new M().makeScale(1,scale,1)).multiply(new M().makeTranslation(0,-building.y,0))
+  }
+  for(let i=0;i<grenadeMeshes.length;i++){
+   const mesh=grenadeMeshes[i],grenade=control.grenades?.[i];mesh.omit=!grenade;
+   if(!grenade)continue;
+   const u=Math.max(0,Math.min(1,(t-grenade.start)/1.8));
+   const x=grenade.startX+(grenade.x-grenade.startX)*u,z=grenade.startZ+(grenade.z-grenade.startZ)*u;
+   const y=grenade.y+.15+(1-u)*1.1+Math.sin(Math.PI*u)*2.3;
+   mesh.matrix.makeRotationX(u*8).setPosition(x,y,z)
+  }
   extras.update(t,actor,camera,clock,day,control);
   for(const [i,parts] of policeBikes.entries()){
    const pt=this.checks?.[i];
@@ -839,7 +860,9 @@ function valley(T){
   }
   for(let cx=floor((x-r)/collisionCell);cx<=floor((x+r)/collisionCell);cx++)for(let cz=floor((z-r)/collisionCell);cz<=floor((z+r)/collisionCell);cz++){
   const cell=collisionGrid.get(cx+','+cz);if(!cell)continue;
-  for(let [l,a,h,b,H] of cell.blocks){
+  for(let entry of cell.blocks){
+   if(entry.building&&entry.building.collapsedAt!==null)continue;
+   const [l,a,h,b,H]=entry;
    if(x<l-r||x>h+r||z<a-r||z>b+r||cam&&oldY>H+surface(x,z)+.19)continue;
    if(hypot(x-min(h,max(l,x)),z-min(b,max(a,z)))<r)return false
   }
@@ -895,6 +918,7 @@ function valley(T){
   else ball(0xffed9a,0,.91,.94,.16,.16,.08);
   return lamp
  });
+ const grenadeMeshes=Array.from({length:18},()=>{const mesh=make(true);ball(0x52623b,0,0,0,.12,.16,.12,8,6,0);box(0x272b25,0,.17,0,.10,.08,.10);mesh.omit=true;return mesh});
  for(let b of list){
   b.xyz=Float32Array.from(b.xyz);b.colors=Uint8Array.from(b.colors);b.idx=Uint32Array.from(b.idx);b.uv=Float32Array.from(b.uv);
   b.sphere=new T.Sphere();new T.Box3().setFromArray(b.xyz).getBoundingSphere(b.sphere)
@@ -923,7 +947,7 @@ function valley(T){
    if(!part.omit)part.matrix.makeRotationY(c.yaw).setPosition(c.x,c.altitude,c.z)
   }))
  }
- return {remoteModels,dogs,dealer,fleet,plan,outsideBounds,bay,list,sky,bike,can,tilt,update,surfaceAt,road,district,east,west,stores,routes,land,...extras.data}
+ return {remoteModels,dogs,dealer,fleet,plan,outsideBounds,bay,list,sky,bike,can,tilt,update,surfaceAt,road,district,east,west,stores,routes,land,destructibleBuildings,...extras.data}
 }
 if(typeof module!=='undefined')module.exports=valley;
 

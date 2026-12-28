@@ -36,7 +36,9 @@
 #messages div+div{margin-top:9px}
 #partyPage>.roomRow{margin-top:17px;justify-content:space-between}
 #touchPunch{position:absolute;right:95px;bottom:max(30px,env(safe-area-inset-bottom));width:56px;height:56px;font-weight:bold;font-size:13px}
+#touchGrenade{position:absolute;right:163px;bottom:max(30px,env(safe-area-inset-bottom));width:62px;height:56px;font-weight:bold;font-size:12px}
 .riding #touchPunch{display:none}
+.riding #touchGrenade{display:none}
 #toast{white-space:normal;width:max-content;max-width:92vw;overflow-wrap:anywhere;text-align:center}
 @media(max-width:600px){
  #panel.choosing{padding:15px 12px!important}

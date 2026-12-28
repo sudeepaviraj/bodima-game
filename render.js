@@ -305,7 +305,7 @@ function renderWorld(T,canvas,terrain,renderer,view,house){
   geo.setAttribute('color',new T.BufferAttribute(b.colors,3,true));
   geo.setAttribute('night',new T.BufferAttribute(b.night||b.colors,3,true));
   geo.setAttribute('uv',new T.BufferAttribute(b.uv,2));geo.setIndex(new T.BufferAttribute(b.idx,1));
-  let key=b.paving?'paving':b.shadow?'shadow':b.glow?'emission':b.fog?(b.dynamic?'mobile':'street'):b.sky?'sky':'plain',mat=shared[key];
+  let key=b.paving?'paving':b.shadow?'shadow':b.glow?'emission':b.ground?'ground':b.fog?(b.dynamic?'mobile':'street'):b.sky?'sky':'plain',mat=shared[key];
   if(!mat||b.texture&&!b.paving){
    const paper=b.texture?new T.CanvasTexture(b.texture):null;
    if(paper){if(b.paving)paper.wrapS=paper.wrapT=T.RepeatWrapping;paper.flipY=false;paper.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy())}
