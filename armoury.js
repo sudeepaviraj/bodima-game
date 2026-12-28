@@ -177,7 +177,13 @@ function valleyArmoury({T,MAT,rules,list,make,tile,box,rod,ball,face,roof,label,
   const a=prop.mesh?.geometry.attributes;
   if(a)for(const k of ['color','kind','night'])if(a[k])a[k].needsUpdate=true
  }
- function carried(type){const prop=make(true);prop.type=type;prop.cell=.0085;prop.omit=true;build(type,0,prop.cell);return prop}
+ // Nine characters carry the same two shapes, so each is modelled only once.
+ const master=[];
+ function carried(type){
+  const first=master[type];
+  if(first){const copy={...first,matrix:new M(),colors:first.colors.slice(),kind:first.kind.slice()};list.push(copy);return copy}
+  const prop=master[type]=make(true);prop.type=type;prop.cell=.01;prop.omit=true;build(type,0,prop.cell);return prop
+ }
  const own=[0,1].map(type=>{const prop=make(true);prop.type=type;prop.cell=.0036;prop.omit=prop.close=true;build(type,0,prop.cell,0xb07850);return prop});
  const muzzle=new V(),grab=new M(),turn=new M();
  let shown=null;
@@ -239,7 +245,7 @@ function valleyArmoury({T,MAT,rules,list,make,tile,box,rod,ball,face,roof,label,
    box(0x8a6242,L+.02,1.6,5.0,.04,1.4,2.3);for(const y of [.94,2.26])box(wood,L+.05,y,5.0,.1,.07,2.4)
   });
   const put=(type,finish,m)=>{
-   const to=make(false,false,60),e=new V(),k=new V();build(type,finish,.0055);
+   const to=make(false,false,60),e=new V(),k=new V();build(type,finish,.0065);
    for(let i=0;i<to.xyz.length;i+=3){
     e.set(to.xyz[i],to.xyz[i+1],to.xyz[i+2]).applyMatrix4(m);to.xyz[i]=e.x;to.xyz[i+1]=e.y;to.xyz[i+2]=e.z;
     k.set(to.norm[i],to.norm[i+1],to.norm[i+2]).transformDirection(m).multiplyScalar(hypot(to.norm[i],to.norm[i+1],to.norm[i+2]));to.norm[i]=k.x;to.norm[i+1]=k.y;to.norm[i+2]=k.z
@@ -287,7 +293,7 @@ function valleyArmoury({T,MAT,rules,list,make,tile,box,rod,ball,face,roof,label,
   c.time=t;firstPerson(actor,camera,c)
  }
  return {carried,dress,update,flash,finishes,monk,keeper,inside,
-  atDoor:(x,z)=>abs(x-DX)<.8&&(z>1.2&&z<2.5||z>=2.8&&z<4),
+  atDoor:(x,z)=>abs(x-DX)<.8&&(z>.2&&z<2.5||z>=2.8&&z<4.4),
   get closed(){return !want},push(){want=1;left=6}}
 }
 if(typeof module!=='undefined')module.exports=valleyArmoury;

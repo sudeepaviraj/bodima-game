@@ -61,6 +61,16 @@ destination to collect. Parking ends the fare without payment. The first
 checkpoint offense earns one warning per character. After that, ignoring a
 stop starts a pursuit and carrying weed through a search leads to custody.
 
+## Hidden storeroom and weapon skins
+
+Behind the temple shrine hall near the boarding house is a storeroom kept by
+Loku Hamuduruwo. One of the two carved panels inside the hall is loose: face it
+and press `E`. The pistol, rifle, ammunition (up to 120 rounds) and all eight
+skins are free. Skins you take stay in your backpack (`I`), are saved with your
+character, and are visible to other players. The storeroom is not on the map.
+`armoury.js` holds the weapon models, skins and room; skin names are in
+`rules.js` and must stay in the same order.
+
 ## Graphics
 
 The default High mode uses WebGL 2 for physically based surfaces, sun and

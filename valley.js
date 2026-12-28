@@ -786,6 +786,7 @@ function valley(T){
   B(0x72ad42,0,.082,0,.16,.011,.142)
  }
  const vault=(typeof module!=='undefined'?require('./armoury.js'):valleyArmoury)({T,MAT,rules,list,make,tile,box,rod,ball,face,roof,label,block,blocks,as,aside,bulb:(...a)=>{const old=q;extras.data.lamps.push(a.slice(0,3));make(false,false,60);q.glow=true;ball(0xffedac,...a,a[3]*1.24,a[3],10,6,0);q=old},person:extras.person,crowd:extras.data.crowd});
+ const settle=new M().makeTranslation(0,-.075,.02);
  const held=Array.from({length:9},()=>[0,1,2].map(i=>{if(i<2)return vault.carried(i);const obj=make(true);snack(0,0,0);obj.omit=true;return obj}));
  const dealer=rules.dealer;
  {
@@ -870,7 +871,9 @@ function valley(T){
     if(!prop.omit){
      let point=actor.sides[0].hand.getWorldPosition(new V());
      if(j<2)vault.dress(prop,c===control?c.finish||0:rules.skins[c.finish]?c.finish:0);
-     prop.matrix.makeRotationFromEuler(new T.Euler(j===2?0:-c.pitch,c.yaw,0,'YXZ')).setPosition(point)
+     prop.matrix.makeRotationFromEuler(new T.Euler(j===2?0:-c.pitch,c.yaw,0,'YXZ')).setPosition(point);
+     // The palm sits below the wrist joint, so bring the grip down to it.
+     if(j<2)prop.matrix.multiply(settle)
     }
    }
   }
