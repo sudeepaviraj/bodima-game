@@ -17,7 +17,9 @@ function renderHouse(T,canvas,model,lights,bytes,terrain){
    if(mat===4)return id.hair;
    if(q.dynamic)return mat?id.smooth:id.cloth;
    if(mat)return surfaces.guess(c)===id.metal?id.metal:id.smooth;
-   return surfaces.guess(c)
+   const kind=surfaces.guess(c),r=c>>16,g=c>>8&255,b=c&255;
+   // Light tan furniture indoors is wood, not painted plaster.
+   return kind===id.plaster&&!q.tex&&r>g*1.08&&g>b*1.18&&r-b>50&&r-b<150?id.beam:kind
   });
   q.facet=Int8Array.from(q.norm,n=>n*127);q.pigment=new Uint8Array(q.xyz.length);
   // Distance to the openings controls soft daylight on the interior.

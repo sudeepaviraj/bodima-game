@@ -92,7 +92,7 @@ const districtV11=(()=>{
    try{let pic=new Image();pic.src=n+'.jpg';await pic.decode();photos[n]=pic}catch{}
   }))
  }
- function build({leaf:clump,tile,box,face,rod,ball,label,roof,block,tree,palm,shrub,floorY,road,tint,make,rr,pick,bulb,person,shops,routes,sign,beginBuilding,endBuilding}){
+ function build({as,MAT,leaf:clump,tile,box,face,rod,ball,label,roof,block,tree,palm,shrub,floorY,road,tint,make,rr,pick,bulb,person,shops,routes,sign,beginBuilding,endBuilding}){
   const chalk=0xf8f4e8,ink=0x243545,leaf=0x287747,clay=0xb84932,steel=0x637785,teal=0x146959;
   function panel(pic,a,b,c,d){
    if(!photos[pic])return;
@@ -594,12 +594,12 @@ const districtV11=(()=>{
    const front=d/2,near=front-1.29;
    shops.push({name,item,price,x,w,z:edge+.79,color:col,facing:1,plot:p});
    // Recessed counter, actual corrugated sides and sloping iron awning.
-   b(grocery?green:0xdda673,0,1.17,-.66,w,3.98,d-1.32);
+   if(grocery)as(MAT.shutter,()=>b(green,0,1.17,-.66,w,3.98,d-1.32));else b(0xdda673,0,1.17,-.66,w,3.98,d-1.32);
    block(x,z-.66,w,d-1.32,3.42);
    b(0x302830,0,1.37,near,w-.22,2.67,.132);
    b(0x917868,0,.033,0,w,.106,d+.32);
    for(let t of [-1,1]){
-    b(grocery?green:col,t*(half-.11),1.42,0,.22,2.9,d);
+    if(grocery)as(MAT.shutter,()=>b(green,t*(half-.11),1.42,0,.22,2.9,d));else b(col,t*(half-.11),1.42,0,.22,2.9,d);
     block(x+t*(half-.11),z,.22,d,3);
     if(grocery)for(let i=0;i<d-.1;i+=.215)b(0x347369,t*(half+.011),1.44,i-d/2,.064,2.89,.034)
    }
@@ -712,7 +712,7 @@ const districtV11=(()=>{
    for(let i=0;i<4;i++){
     let u=x+rr(-7,7),z=s*rr(107,195)-32,h=rr(7,21);
     if(road(u,z,10))continue;
-    tile(u,z);const y=floorY(u,z);rod(0x5f5943,[u,y-1,z],[u,y+h*.7,z],.48,.23,5,false);
+    tile(u,z);const y=floorY(u,z);as(MAT.bark,()=>rod(0x5f5943,[u,y-1,z],[u,y+h*.7,z],.48,.23,5,false));
     clump(pick([0x3a7659,0x3b8053,0x659344]),u,y+h*.71,z,h*.59,h*.55,h*.55,5,3,.22)
    }
   }

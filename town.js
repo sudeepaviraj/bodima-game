@@ -170,7 +170,7 @@ function townLife({sheet,aside,loft,as,MAT,leaf,can,plan,routes,sign,bay,T,list,
   let x=rr(-416,416),z=rr(-416,416);
   if(plan.reserve(x,z)||bay.bay(x,z)||max(abs(x),abs(z))<275||road(x,z,5)||floorY(x,z)<.28||min(hypot(x-352,z+12),hypot(x+345,z+12),hypot(x-5,z-338),hypot(x,z+342))<38)continue;
   tile(x,z,174);let y=floorY(x,z),h=rr(3,9);
-  rod(wood,[x,y-.45,z],[x,y+h*.72,z],.19,.118,4,false);leaf(pick([0x47885a,0x518c42,0x649352,0x3e7857,0xd67c61]),x,y+.81*h,z,h*.35,h*.5,h*.37,6,4,.18,174)
+  as(MAT.bark,()=>rod(wood,[x,y-.45,z],[x,y+h*.72,z],.19,.118,4,false));leaf(pick([0x47885a,0x518c42,0x649352,0x3e7857,0xd67c61]),x,y+.81*h,z,h*.35,h*.5,h*.37,6,4,.18,174)
  }
 
  // Street crowds use local coordinates so feet follow the road grade.
@@ -517,7 +517,7 @@ const bearded=!monk&&!woman&&(variant%3===0||vendor==='supplier'),curls=variant=
   }
   if(tuk)rod(tyre,[-.12,.32,1.14],[.12,.32,1.14],.32,.32,11);
   if(truck){
-   box(0xe6dfcc,0,1.84,-1.03,w,1.96,4.12);
+   as(MAT.shutter,()=>box(0xe6dfcc,0,1.84,-1.03,w,1.96,4.12));
    for(let i=0;i<11;i++)box(trim,0,1.86,-2.96+.37*i,w+.056,1.86,.077)
   }
   if(bus)box(0x192331,0,2.66,d*.5-.19,w*.82,.38,.26);
@@ -709,7 +709,7 @@ const bearded=!monk&&!woman&&(variant%3===0||vendor==='supplier'),curls=variant=
  }
  gear.sleep=make(true);box(blue,0,.054,0,.84,.105,2.17);ball(cream,0,.156,-.762,.356,.128,.201);
  const bags=[make(true)];box(0xe5ab53,0,-.177,0,.18,.28,.22);box(wood,0,-.019,0,.022,.08,.044);
- const city=plan.build({leaf,tile,box,face,rod,ball,label,roof,block,tree,palm,shrub,floorY,road,tint,make,rr,pick,bulb,person,shops,routes,sign,beginBuilding,endBuilding});
+ const city=plan.build({as,MAT,leaf,tile,box,face,rod,ball,label,roof,block,tree,palm,shrub,floorY,road,tint,make,rr,pick,bulb,person,shops,routes,sign,beginBuilding,endBuilding});
  bay.build({tile,make,box,rod,face,ball,label,tint,roof,palm,tree,shrub,block,lamps,animations,person,rr,surface});
  // A separate holding cell keeps the player's jail time away from traffic.
  {

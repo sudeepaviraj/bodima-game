@@ -1,11 +1,15 @@
 "use strict";
 // Materials, atmosphere and plants for High graphics. Every texture is
-// generated on the GPU or a canvas at startup, so there is nothing to download.
+// first generated on the GPU; photographed surfaces replace them once loaded.
+// Photo sources (CC0): polyhaven.com and ambientcg.com, see TEXTURES.md.
 function valleyRealism(T,renderer,world,view,land){
  const {sin,cos,PI,min,max,floor,hypot,random}=Math,V=T.Vector3;
  const surfaces=typeof module!=='undefined'?require('./surfaces.js'):valleySurfaces,MAT=surfaces.id;
  const REACH=285;
+ // Average brightness of each photographed layer, in the order they are packed.
+ const PHOTO=[0.1641,0.0749,0.2694,0.1454,0.0242,0.0585,0.1051,0.2032,0.0417,0.3962,0.0568,0.174,0.5557,0.0212,0.2474,0.9408,0.0664,0.2875,0.3242],SHEET=[5,4,1024];
  const uniforms={
+  photoColor:{value:null},photoSurface:{value:null},photoReady:{value:0},photoTone:{value:PHOTO},
   detail:{value:null},nearMap:{value:null},farMap:{value:null},nearView:{value:new T.Matrix4()},farView:{value:new T.Matrix4()},
   sunBeam:{value:new V(0,1,0)},sunLight:{value:new V()},zenith:{value:new V()},horizon:{value:new V()},glowTint:{value:new V()},ground:{value:new V()},
   overcast:{value:0},wind:{value:0},eveningLamps:{value:0},roomLamps:{value:Array.from({length:4},()=>new T.Vector4(0,-100,0,0))}
@@ -60,7 +64,8 @@ function valleyRealism(T,renderer,world,view,land){
  // One physically based surface model for the town, the house and vehicles.
  const fragmentHead=`
   varying vec3 vDay,vNight,vFacet,vLocal,vLocalFacet;varying float vKind;
-  uniform highp sampler2DArray detail;
+  uniform highp sampler2DArray detail,photoColor,photoSurface;
+  uniform float photoReady,photoTone[${PHOTO.length}];
   uniform vec4 roomLamps[4];uniform mat4 modelMatrix;
   ${atmosphere}${shadowCode}
   vec3 lin(vec3 c){return pow(max(c,vec3(0.)),vec3(2.2));}
@@ -99,7 +104,11 @@ function valleyRealism(T,renderer,world,view,land){
  const layerCode=`
   float layer=0.,span=1.6,bump=.6,rough=.88,metal=0.;
   int k=int(vKind+.5);`;
+ // Painted house textures that a photo replaces: layer, colour and finish.
+ const finishes={lime:[0,'e7dfd4',1.,2.2,.9],oxide:[5,'b0604d',1.,2.4,.34],tile:[11,'9a7a5c',.12,1.7,.5],backsplash:[12,'86a9a8',.75,1.05,.2]};
+ const vec=c=>'lin(vec3('+[0,2,4].map(i=>(parseInt(c.slice(i,i+2),16)/255).toFixed(4)).join()+'))';
  function fragmentBody(b,textured){
+  const finish=b.house&&textured?finishes[b.tex]:null,woven=textured&&/^(towel|cotton|pillow|duvet|cloth|mat|rug)/.test(b.tex||'');
   const moving=!!b.dynamic,house=!!b.house;
   if(b.shadow)return `vec2 v=st*2.-1.;float f=max(0.,1.-dot(v,v));gl_FragColor=vec4(0.,0.,0.,rgb.r*f*f*.85);`;
   if(b.glow)return `gl_FragColor=vec4(${b.sky?'lin(rgb)*5.':'lin(vDay)*mix(1.1,7.,eveningLamps)'},1.);`;
@@ -120,6 +129,9 @@ function valleyRealism(T,renderer,world,view,land){
    gl_FragColor=vec4(c,1.);`;
   return `
   ${layerCode}
+  // Photo layer, repeat in metres, share of painted colour, relief and brightness.
+  float pl=-1.,ps=1.,own=1.,relief2=.8,gain=1.;
+  bool photo=photoReady>.5;
   vec3 sight=cameraPosition-point;float reach=length(sight);sight/=reach;
   vec3 plane=normalize(cross(dFdx(point),dFdy(point)));
   vec3 n=dot(vFacet,vFacet)>.2?normalize(vFacet):plane;
@@ -149,6 +161,7 @@ function valleyRealism(T,renderer,world,view,land){
    c+=lin(vNight)*eveningLamps*.35;
    gl_FragColor=vec4(airlight(c,-sight,reach),1.);return;
   }`}
+  vec3 raw=albedo;
   // Choose a texture layer, scale and finish for this surface.
   if(k==${MAT.asphalt}){layer=1.;span=1.9;rough=.92;bump=.42;
    albedo=mix(albedo,vec3(grey),.55)*.62;}
@@ -192,25 +205,74 @@ function valleyRealism(T,renderer,world,view,land){
    albedo=mix(albedo,vec3(grey),${house?'.12':'.36'})*.88;
    ${house?'':`if(abs(n.y)<.5)albedo*=mix(vec3(1.),vec3(.7,.66,.58),smoothstep(.42,.78,streak)*.55+smoothstep(.5,.8,stain)*.3);`}
   }
-  ${textured?`albedo=lin(texture2D(tex,st).rgb)*lin(vDay);layer=0.;bump=${house?'.25':'0.'};rough=${house?'plane.y>.9?.34:.72':'.7'};metal=0.;`:''}
+  if(photo){
+   if(k==${MAT.plaster}){pl=0.;ps=2.4;relief2=.7;}
+   else if(k==${MAT.asphalt}){pl=1.;ps=3.4;own=grey>.4?.92:.12;relief2=.8;gain=1.15;}
+   else if(k==${MAT.soil}){pl=2.;ps=2.6;own=.2;gain=.8;}
+   else if(k==${MAT.turf}){pl=3.;ps=2.1;own=0.;relief2=.7;}
+   else if(k==${MAT.wood}||k==${MAT.beam}){pl=4.;ps=1.;own=.8;gain=1.1;}
+   else if(k==${MAT.stone}){pl=5.;ps=2.6;own=.85;}
+   else if(k==${MAT.roof}){pl=6.;ps=2.5;own=raw.r>raw.g*1.5?.2:.95;relief2=1.1;}
+   else if(k==${MAT.shutter}){pl=7.;ps=2.2;relief2=1.;rough=.55;metal=.1;}
+   else if(k==${MAT.metal}){pl=grey>.12?14.:8.;ps=grey>.12?.8:1.9;relief2=.5;}
+   else if(k==${MAT.paint}){pl=8.;ps=3.1;relief2=.25;}
+   else if(k==${MAT.cloth}){pl=9.;ps=.32;relief2=.9;}
+   else if(k==${MAT.rubber}){pl=13.;ps=.45;own=.4;}
+   else if(k==${MAT.smooth}){pl=15.;ps=.7;relief2=.4;}
+   else if(k==${MAT.bark}){pl=16.;ps=1.5;own=.12;relief2=1.2;gain=1.5;}
+   else if(k==${MAT.palmbark}){pl=17.;ps=1.2;own=.12;relief2=1.1;gain=.72;}
+   else if(k==${MAT.rock}){pl=18.;ps=3.4;own=.35;relief2=1.2;gain=.8;}
+  }
+  if(k==${MAT.bark}||k==${MAT.palmbark}||k==${MAT.rock}||k==${MAT.shutter})if(!photo){layer=k==${MAT.rock}?5.:4.;span=1.4;rough=.85;bump=.6;albedo*=.8;}
+  ${finish?`if(photo){pl=${finish[0]}.;raw=lin(vDay)*${vec(finish[1])};albedo=raw;own=${finish[2].toFixed(2)};ps=${finish[3].toFixed(2)};rough=${finish[4].toFixed(2)};relief2=${b.tex==='oxide'?'.35':'.8'};metal=0.;}else{`:''}
+  ${textured?`albedo=lin(texture2D(tex,st).rgb)*lin(vDay);raw=albedo;layer=0.;bump=${house?'.25':'0.'};rough=${house?'plane.y>.9?.34:.72':'.7'};metal=0.;`:''}
+  ${finish?'}':''}
+  ${textured&&!finish?`if(photo){pl=${woven?'10.':'-1.'};ps=.3;own=1.;relief2=.8;}`:''}
   float ao=1.;vec3 smoothFace=n;
-  if(bump>0.&&reach<150.){
-   vec3 axis=abs(ln);vec3 at=vLocal/span;
+  if(pl>=0.||bump>0.&&reach<150.){
+   vec3 axis=abs(ln);vec3 at=vLocal/(pl>=0.?ps:span);
    vec2 uvp=axis.y>axis.x&&axis.y>axis.z?at.xz:axis.x>axis.z?at.zy:at.xy;
    int side=axis.y>axis.x&&axis.y>axis.z?0:axis.x>axis.z?1:2;
-   if(k==${MAT.beam})uvp=uvp.yx;
+   bool turned=k==${MAT.beam}||k==${MAT.shutter}&&side!=0;
+   if(turned)uvp=uvp.yx;
    if(k==${MAT.roof}&&side==0)uvp=axis.x>axis.z?at.zx:at.xz;
    vec2 gx=side==0?dFdx(at.xz):side==1?dFdx(at.zy):dFdx(at.xy),gy=side==0?dFdy(at.xz):side==1?dFdy(at.zy):dFdy(at.xy);
+   vec2 g;float fade=1.-smoothstep(50.,150.,reach);
+   if(pl>=0.){
+    if(turned){gx=gx.yx;gy=gy.yx;}
+    vec3 shot=textureGrad(photoColor,vec3(uvp,pl),gx,gy).rgb,skin=textureGrad(photoSurface,vec3(uvp,pl),gx,gy).rgb;
+    if(k==${MAT.turf}||k==${MAT.asphalt}||k==${MAT.soil}||k==${MAT.rock}){
+     // Fade between two placements of the photo so that no repeat shows.
+     vec2 far2=mat2(.77,-.64,.64,.77)*uvp*.83+.41;float swap=smoothstep(.38,.62,noise(uvp*.63+5.));
+     vec2 hx=mat2(.77,-.64,.64,.77)*gx*.83,hy=mat2(.77,-.64,.64,.77)*gy*.83;
+     shot=mix(shot,textureGrad(photoColor,vec3(far2,pl),hx,hy).rgb,swap);skin=mix(skin,textureGrad(photoSurface,vec3(far2,pl),hx,hy).rgb,swap);
+    }
+    float mark=dot(shot,vec3(.2126,.7152,.0722))/photoTone[int(pl)];
+    ${b.ground?`if(k==${MAT.turf}){
+     // Grass and bare earth photos blend along the painted ground.
+     float green=smoothstep(-.02,.13,vDay.g-vDay.r),coarse=noise(plan*.31),dry=noise(plan*.071);
+     green=smoothstep(.25,.7,green*smoothstep(.1,.42,coarse*.6+noise(plan*2.3)*.25+green*.35)+(mark-1.)*.12);
+     vec3 earth=textureGrad(photoColor,vec3(uvp*.8,2.),gx*.8,gy*.8).rgb*.62;
+     shot=mix(earth,shot*mix(vec3(.62,.72,.7),vec3(1.05,.92,.95),smoothstep(.3,.8,coarse*.6+dry*.5)),green);rough=.94;
+    }else`:''}
+    if(k!=${MAT.turf})rough=clamp(mix(rough,skin.b,k==${MAT.plaster}||k==${MAT.cloth}?.3:.6),.05,1.);
+    if(k==${MAT.paint}||k==${MAT.smooth})mark=mix(1.,mark,.5);
+    ${b.ground?'':`if(k==${MAT.turf}){rough=.94;shot*=vec3(.8,.8,.78);}`}
+    if(k==${MAT.plaster})mark=mix(1.,mark,${house?'.3':'.5'});
+    ${finish?`mark=mix(1.,mark,${b.tex==='lime'?'.3':'.6'});`:''}
+    albedo=mix(shot*gain,albedo*min(mark,2.4)*(own<.99?1.:gain),own);
+    g=-(skin.rg*2.-1.)*relief2*fade;if(turned)g=g.yx;
+   }else{
    vec4 t=textureGrad(detail,vec3(uvp,layer),gx,gy);
    if(k==${MAT.turf}||k==${MAT.asphalt}||k==${MAT.soil}){
     // A second, rotated sample hides the repeat across open ground.
     vec4 t2=textureGrad(detail,vec3(mat2(.31,-.23,.23,.31)*uvp+.37,layer),gx*.39,gy*.39);
     t=mix(t,t2,.42);
    }
-   float fade=1.-smoothstep(50.,150.,reach);
    albedo*=mix(1.,t.r*2.,fade*(k==${MAT.metal}?.35:1.));
    rough=clamp(rough+(t.a-.5)*.3*fade,.05,1.);
-   vec2 g=(t.gb-.5)*2.*bump*fade*(1.-smoothstep(12.,60.,reach)*.6);
+   g=(t.gb-.5)*2.*bump*fade*(1.-smoothstep(12.,60.,reach)*.6);
+   }
    ao=1.-min(.3,length(g)*.25);
    ${moving&&!house?'':`vec3 tilt=side==0?vec3(g.x,0.,g.y):side==1?vec3(0.,g.y,g.x):vec3(g.x,g.y,0.);
    ${moving?'tilt=mat3(modelMatrix)*tilt;':''}
@@ -229,7 +291,7 @@ function valleyRealism(T,renderer,world,view,land){
   bool inside=point.x>-2.75&&point.x<2.75&&point.z>-3.36&&point.z<20.9&&point.y<3.25;
   if(inside){
    // Room light is already stored on each vertex. Add texture, bounce and shine.
-   vec3 baked=lin(rgb)${textured?'*lin(texture2D(tex,st).rgb)':''};
+   vec3 baked=lin(rgb)${finish?`*(photo?${vec(finish[1])}:lin(texture2D(tex,st).rgb))`:textured?'*lin(texture2D(tex,st).rgb)':''};
    float relief=1.,shineSum=0.;vec3 shine=vec3(0.);
    for(int i=0;i<4;i++){
     vec3 L=roomLamps[i].xyz-point;float d2=dot(L,L);L=normalize(L);
@@ -240,6 +302,7 @@ function valleyRealism(T,renderer,world,view,land){
    }
    float tone=max(.05,dot(lin(vDay),vec3(.2126,.7152,.0722)));
    vec3 weather=k==${MAT.smooth}||${textured}?vec3(1.):clamp(vec3(dot(albedo,vec3(.2126,.7152,.0722))/tone),.55,1.35);
+   if(photo)weather=clamp(albedo/max(raw,vec3(.012)),vec3(0.),vec3(2.4));
    c=mix(vec3(dot(baked,vec3(.2126,.7152,.0722))),baked,.97)*weather*clamp(relief,.45,1.6)*ao*1.62;
    c+=shine*1.4+horizon*envGain(f0,rough,nv)*.1;
    float ndl=max(dot(n,sunBeam),0.);
@@ -379,6 +442,43 @@ function valleyRealism(T,renderer,world,view,land){
    put(g=>{g.beginPath();g.moveTo(x-w,256);g.quadraticCurveTo(x-w*.6+lean*.2,256-h*.6,x+lean,256-h);g.quadraticCurveTo(x+w+lean*.2,256-h*.55,x+w,256);g.fill()},`rgb(${floor(v*rr(.86,1.12))},${v},${floor(v*.55)})`)
   }
  });
+ // ---- Photographed surfaces ----
+ // Sheets are cut into texture layers a few at a time to keep frames smooth.
+ async function loadPhotos(){
+  const picture=async name=>{const img=new Image();img.src=name+'.jpg?v=2';await img.decode();return img},rest=()=>new Promise(done=>setTimeout(done,12));
+  const [colour,surface,leaves]=await Promise.all(['materials-color','materials-surface','materials-plants'].map(picture));
+  const gl=renderer.getContext(),[across,,cell]=SHEET,count=PHOTO.length;
+  const small=navigator.maxTouchPoints>1&&min(screen.width,screen.height)<900||(navigator.deviceMemory||8)<=4,N=small?512:1024,levels=Math.log2(N)+1;
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=N;const pen=canvas.getContext('2d',{willReadFrequently:true});
+  async function layers(sheet,format){
+   const handle=gl.createTexture(),bind=()=>gl.bindTexture(gl.TEXTURE_2D_ARRAY,handle);
+   bind();gl.texStorage3D(gl.TEXTURE_2D_ARRAY,levels,format,N,N,count);renderer.resetState();
+   for(let i=0;i<count;i++){
+    pen.drawImage(sheet,i%across*cell,floor(i/across)*cell,cell,cell,0,0,N,N);
+    const pixels=new Uint8Array(pen.getImageData(0,0,N,N).data.buffer);
+    bind();gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);
+    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,i,N,N,1,gl.RGBA,gl.UNSIGNED_BYTE,pixels);renderer.resetState();
+    await rest()
+   }
+   bind();gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+   for(const [k,v] of [['WRAP_S','REPEAT'],['WRAP_T','REPEAT'],['MIN_FILTER','LINEAR_MIPMAP_LINEAR'],['MAG_FILTER','LINEAR']])gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl['TEXTURE_'+k],gl[v]);
+   const sharp=gl.getExtension('EXT_texture_filter_anisotropic');if(sharp)gl.texParameterf(gl.TEXTURE_2D_ARRAY,sharp.TEXTURE_MAX_ANISOTROPY_EXT,min(8,renderer.capabilities.getMaxAnisotropy()));
+   renderer.resetState();
+   const t=new T.DataArrayTexture(null,N,N,count),own=renderer.properties.get(t);own.__webglTexture=handle;own.__webglInit=true;return t
+  }
+  uniforms.photoColor.value=await layers(colour,gl.SRGB8_ALPHA8);uniforms.photoSurface.value=await layers(surface,gl.RGBA8);
+  if(gl.getError())throw Error('the graphics card refused the photo layers');
+  uniforms.photoReady.value=1;
+  // Leaves, fronds and grass: colour on the top row, cut-out below.
+  const tones=[[0.108,0.1894,0.0327],[0.1263,0.2189,0.0357],[0.0638,0.1152,0.0239],[0.0511,0.0908,0.0188]];
+  for(const [i,kinds] of [['leaf'],['bush'],['palm'],['tuft','lawn']].entries()){
+   const M=min(N,cell),read=y=>{pen.clearRect(0,0,N,N);pen.drawImage(leaves,i*cell,y,cell,cell,0,0,M,M);return pen.getImageData(0,0,M,M).data};
+   const data=new Uint8Array(read(0)),mask=read(cell);for(let k=3;k<data.length;k+=4)data[k]=mask[k-3];
+   const t=new T.DataTexture(data,M,M);t.generateMipmaps=true;t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.anisotropy=4;t.needsUpdate=true;
+   for(const kind of kinds){growing[kind].common.map.value=t;growing[kind].common.mapTone.value.set(...tones[i]);growing[kind].common.leafGain.value=[.68,.68,.8,.95][i]}
+   await rest()
+  }
+ }
  // ---- Plants ----
  // Leaf clump: cards spread over a unit ball, with normals facing outwards.
  function clumpGeometry(count,size){
@@ -433,7 +533,7 @@ function valleyRealism(T,renderer,world,view,land){
   return geometry(p,n,u,idx)
  }
  function plantMaterial(map,sway,nearby){
-  const common={...uniforms,map:{value:map},localLight:shared.localLight,rain:shared.rain};
+  const common={...uniforms,map:{value:map},mapTone:{value:new V(.3226,.3226,.3226)},leafGain:{value:1},localLight:shared.localLight,rain:shared.rain};
   const vertex=depth=>`
    attribute vec3 leafTint;
    varying vec2 st;varying vec3 vN,vTint,point;varying float vDeep;
@@ -453,7 +553,7 @@ function valleyRealism(T,renderer,world,view,land){
   const clip='if(abs(point.x)<2.86&&point.z>-3.5&&point.z<20.98&&point.y<3.28)discard;float a=texture2D(map,st).a;vec2 grain=st*vec2(textureSize(map,0));float level=max(0.,.5*log2(max(dot(dFdx(grain),dFdx(grain)),dot(dFdy(grain),dFdy(grain)))));a*=1.+level*.22;';
   const mat=new T.ShaderMaterial({side:T.DoubleSide,alphaToCoverage:true,uniforms:common,vertexShader:vertex(),fragmentShader:`
    varying vec2 st;varying vec3 vN,vTint,point;varying float vDeep;
-   uniform sampler2D map;uniform vec3 localLight[6];uniform float rain;
+   uniform sampler2D map;uniform vec3 localLight[6],mapTone;uniform float leafGain;uniform float rain;
    ${atmosphere}${shadowCode}
    void main(){
     ${clip}
@@ -461,7 +561,7 @@ function valleyRealism(T,renderer,world,view,land){
     if(a<.05)discard;
     vec3 sight=cameraPosition-point;float reach=length(sight);sight/=reach;
     vec3 n=normalize(vN),tone=pow(texture2D(map,st).rgb,vec3(2.2));
-    vec3 albedo=tone*vTint*3.1*(1.-.25*rain);
+    vec3 albedo=min(tone/mapTone,vec3(3.))*vTint*leafGain*(1.-.25*rain);
     float hollow=${nearby?'mix(.45,1.,1.-st.y)':'smoothstep(.35,1.05,vDeep)*.62+.38'};
     float shade=tapShadow(point,n*.6);
     float face=dot(n,sunBeam),wrap=max(0.,(face+.3)/1.3);
@@ -479,9 +579,9 @@ function valleyRealism(T,renderer,world,view,land){
   const depth=new T.ShaderMaterial({side:T.DoubleSide,uniforms:common,vertexShader:vertex(),fragmentShader:`
    varying vec2 st;varying vec3 vN,vTint,point;varying float vDeep;uniform sampler2D map;
    void main(){${clip}if(a<.5)discard;gl_FragColor=vec4(1.);}`});
-  return {mat,depth}
+  return {mat,depth,common}
  }
- const shared={},plants=[];let clumps,tuftShape,lawn,turnTo;
+ const shared={},plants=[],growing={};let clumps,tuftShape,lawn,turnTo;
  const cells=new Map(),matrix=new T.Matrix4(),axisY=new V(0,1,0),place=new V(),size=new V();
  const natural=(c,vary=0)=>{
   // Shift the painted greens towards real leaf colours without losing variety.
@@ -500,23 +600,24 @@ function valleyRealism(T,renderer,world,view,land){
  }
  function grow(){
   const tiles=new Map(),put=(kind,e)=>{const k=kind+floor(e[0]/45)+','+floor(e[2]/45);if(!tiles.has(k))tiles.set(k,[]);tiles.get(k).push(e)};
-  for(const e of land.greenery.leaves)put('leaf ',e);
+  for(const e of land.greenery.leaves)put(e[7]?'bush ':'leaf ',e);
   for(const e of land.greenery.palms)put('palm ',e);
   for(const e of land.greenery.tufts)put('tuft ',e);
-  const leaf=plantMaterial(leafTexture(),'.05*smoothstep(0.,1.2,length(position))'),
+  const leafMap=leafTexture(),leaf=plantMaterial(leafMap,'.05*smoothstep(0.,1.2,length(position))'),bush=plantMaterial(leafMap,'.05*smoothstep(0.,1.2,length(position))'),
    palm=plantMaterial(frondTexture(),'.12*dot(position.xz,position.xz)'),grassMap=grassTexture(),
    tuft=plantMaterial(grassMap,'.07*position.y*position.y');
   lawn=plantMaterial(grassMap,'.07*position.y*position.y',true);
+  Object.assign(growing,{leaf,bush,palm,tuft,lawn});
   clumps={near:clumpGeometry(56,.78),far:clumpGeometry(20,1.2)};
   const crown=crownGeometry(20,6);tuftShape=tuftGeometry(3);
   const spin=()=>turnTo.setFromAxisAngle(axisY,rnd()*PI*2);
   for(const [k,list] of tiles){
    const type=k.slice(0,4);
-   if(type==='leaf'){
+   if(type==='leaf'||type==='bush'){
     const state=seed;let pair=[];
     for(const lod of ['near','far']){
      seed=state;
-     pair.push(scatter(list,clumps[lod],leaf,([x,y,z,w,h,d])=>{place.set(x,y,z);turnTo.identity();size.set(w*1.03,h*1.06,d*1.03)},e=>natural(e[6],rr(-.16,.2)),{lod,range:lod==='near'?75:REACH}))
+     pair.push(scatter(list,clumps[lod],type==='leaf'?leaf:bush,([x,y,z,w,h,d])=>{place.set(x,y,z);turnTo.identity();size.set(w*1.03,h*1.06,d*1.03)},e=>natural(e[6],rr(-.16,.2)),{lod,range:lod==='near'?75:REACH}))
     }
     plants.push({near:pair[0],far:pair[1],range:REACH})
    }else if(type==='palm')plants.push({far:scatter(list,crown,palm,([x,y,z,s])=>{place.set(x,y,z);spin();size.setScalar(s*1.12)},()=>{const v=rr(.85,1.2);return [.1*v,.145*v,.036*v]}),range:REACH});
@@ -560,7 +661,7 @@ function valleyRealism(T,renderer,world,view,land){
  }
  return {MAT,REACH,uniforms,vertexHead,vertexBody,fragmentHead,fragmentBody,plants,setSky,
   // Called once, when High graphics is first drawn.
-  prepare(links){Object.assign(shared,links);turnTo=new T.Quaternion();paintLayers();grow()},
+  prepare(links){Object.assign(shared,links);turnTo=new T.Quaternion();paintLayers();grow();loadPhotos().catch(err=>console.warn('Using generated textures:',err.message))},
   visit(eye){
    for(const p of plants){
     const s=p.far.boundingSphere,d=s.center.distanceTo(eye)-s.radius;
@@ -578,4 +679,4 @@ function valleyRealism(T,renderer,world,view,land){
   show(){for(const c of cells.values())if(c.mesh)c.mesh.visible=true}
  }
 }
-if(typeof module!=='undefined')module.exports=valleyRealism;
+if(typeof module!=='undefined'){module.exports=valleyRealism;module.exports.PHOTO_LAYERS=19}

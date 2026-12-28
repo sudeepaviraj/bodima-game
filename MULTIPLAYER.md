@@ -64,8 +64,9 @@ stop starts a pursuit and carrying weed through a search leads to custody.
 ## Graphics
 
 The default High mode uses WebGL 2 for physically based surfaces, sun and
-moon shadows, a cloudy sky, reflections and individual leaves and grass. All
-textures are generated at startup, so there are no image files to download.
+moon shadows, a cloudy sky, reflections and individual leaves and grass. Photographed
+textures load in the background (about 9 MB, cached for a week) and are listed
+in `TEXTURES.md`; generated textures show until they are ready.
 `surfaces.js` decides what each part is made of and `realism.js` holds the
 materials, sky and plants. Performance mode keeps the simpler flat style.
 `faces.js` holds the face shape shared by everyone. `residents.js` gives each

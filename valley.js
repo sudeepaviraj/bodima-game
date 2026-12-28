@@ -29,7 +29,8 @@ function valley(T){
  }
  // A rounded clump of foliage. High mode replaces it with individual leaves.
  function leaf(c,x,y,z,w,h=w,d=w,n=7,k=4,rough=.09,range=Infinity){
-  greenery.leaves.push([x,y,z,w,h,d,c]);
+  // Bushes and tea rows use a broader leaf than the trees.
+  greenery.leaves.push([x,y,z,w,h,d,c,range===103||range===135?1:0]);
   plain(x,z,range,()=>ball(c,x,y,z,w,h,d,n,k,rough))
  }
  function make(dynamic=false,sky=false,range=Infinity){
@@ -119,7 +120,7 @@ function valley(T){
   }
   if(matter<0){
    const kind=surfaces.guess(c,q.dynamic&&!construction,q.gloss);
-   as(kind===MAT.metal&&!q.dynamic&&max(w,h,d)>.4?MAT.stone:kind,()=>ball(c,x,y,z,w,h,d,n,k,rough));return
+   as(kind===MAT.metal&&!q.dynamic&&max(w,h,d)>.4?MAT.rock:kind===MAT.stone&&max(w,h,d)>.4?MAT.rock:kind,()=>ball(c,x,y,z,w,h,d,n,k,rough));return
   }
   let start=q.xyz.length/3;
   for(const [a,b,f] of shape){
@@ -405,7 +406,7 @@ function valley(T){
   footprint(x-h*.34,z+h*.42,3.19,2.13,.34);tile(x,z);shade(x-.47,z+.41,1.72,1.2);trunks.push([x,z,.23]);
   let p=[x,y-.42,z];
   for(let i=1;i<=6;i++){
-   let f=i/6,v=[x+l*sin(f*1.46),y+h*f,z+r*f];as(MAT.wood,()=>rod(i%2?0x9c7750:0x866346,p,v,.23-.02*i,.211-.02*i,6,false));p=v
+   let f=i/6,v=[x+l*sin(f*1.46),y+h*f,z+r*f];as(MAT.palmbark,()=>rod(i%2?0x9c7750:0x866346,p,v,.23-.02*i,.211-.02*i,6,false));p=v
   }
   const [X,Y,Z]=p;
   greenery.palms.push([X,Y,Z,3.35*min(1,h*.153),close?1:0]);
@@ -426,7 +427,7 @@ function valley(T){
   if(meadow(x,z))h*=.11;
   let y=floorY(x,z),w=h*.42,c=pink?pick([0xf98e88,0xfa7169,0xffb078]):pick([0x499461,0x69a341,0x438859,0x79af4a,0x5d9036]);
   footprint(x-h*.36,z+h*.44,w*1.38,w*1.16,.46);tile(x,z);trunks.push([x,z,.27]);shade(x-w*.3,z+w*.42,w,w*.72);
-  as(MAT.wood,()=>rod(0x6a5140,[x,y-.48,z],[x,y+h*.67,z],h*.052,h*.025,5,false));
+  as(MAT.bark,()=>rod(0x6a5140,[x,y-.48,z],[x,y+h*.67,z],h*.052,h*.025,5,false));
   leaf(c,x,y+h*.75,z,w,w*.98,w,7,5,.18);
   tile(x,z,95);
   for(let i=0;i<3;i++){
@@ -569,7 +570,7 @@ function valley(T){
  tile(FX,FZ);
  for(let i=-5;i<=5;i++){
   let x=FX+i*2.35,z=FZ+rr(1.8,4.7),h=rr(10,16);
-  ball(i%2?0x536569:0x596971,x,h*.34,z,3.71,h*.68,4.12,7,5,.15);
+  as(MAT.rock,()=>ball(i%2?0x536569:0x596971,x,h*.34,z,3.71,h*.68,4.12,7,5,.15));
   leaf(0x579055,x,h*.92,z,3.44,2.33,3.1);block(x,z,5.2,6.11,17);
  }
  for(let i=-6;i<6;i++){
@@ -667,7 +668,7 @@ function valley(T){
   let x=i%3?rr(8.53,9.35):rr(3.94,4.59),z=rr(-6.3,18);
   if(x<5&&z>2.86&&z<7||x>8&&z<1.21&&z>-2.5)continue;
   tile(x,z,65);
-  greenery.leaves.push([x,.2,z,.42,.36,.42,i%2?0x5c8f36:0x4b7f3c]);greenery.tufts.push([x,0,z,.75]);
+  greenery.leaves.push([x,.2,z,.42,.36,.42,i%2?0x5c8f36:0x4b7f3c,1]);greenery.tufts.push([x,0,z,.75]);
   plain(x,z,65,()=>{for(let j=0;j<7;j++){
    let a=j*.918,h=rr(.18,.79),u=sin(a),v=cos(a),c=pick([0x91b436,0xaac72d,0x42923b,0x37784a]);
    face([0x254a32,c,tint(c,1.41),c],[x,0,z],[x+.24*u-.11*v,h*.83,z+.24*v+.11*u],[x+.531*u,h,z+.531*v],[x+.24*u+.113*v,h*.67,z+.24*v-.113*u])
@@ -682,7 +683,7 @@ function valley(T){
  tile(FX,FZ);
  for(let i=0;i<45;i++){
   const side=i%2?1:-1,x=FX+side*rr(4,10.85),z=rr(-3.81,3.11),r=rr(.52,1.75);
-  ball(pick([0x6c797a,0x4b6266,0x727b73]),x,-.91,z,r*1.18,r*1.37,r,7,5,.15);
+  as(MAT.rock,()=>ball(pick([0x6c797a,0x4b6266,0x727b73]),x,-.91,z,r*1.18,r*1.37,r,7,5,.15));
   if(i%3===1)leaf(0x629e47,x,-.75+r,z,r,.52,r,7,4,.13)
  }
  for(let i=0;i<52;i++){

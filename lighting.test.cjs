@@ -54,3 +54,13 @@ test('high and performance graphics use separate shaders',()=>{
  const basic=lighting(T,{capabilities:{isWebGL2:false}},{},{},{}).material({fog:true},null,{});
  assert.equal(basic.other,undefined);assert(!basic.fragmentShader.includes('sampler2DShadow'))
 });
+
+test('photo sheets are present and match the shader layers',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const size=name=>{const b=fs.readFileSync(path.join(__dirname,name));let i=2;while(i<b.length){const m=b[i+1];if(m>=0xc0&&m<=0xc2)return [b.readUInt16BE(i+7),b.readUInt16BE(i+5)];i+=2+b.readUInt16BE(i+2)}};
+ assert.deepEqual(size('materials-color.jpg'),[5120,4096]);
+ assert.deepEqual(size('materials-surface.jpg'),[5120,4096]);
+ assert.deepEqual(size('materials-plants.jpg'),[4096,2048]);
+ const layers=require('./realism.js').PHOTO_LAYERS;
+ assert(layers>18&&layers<=20)
+});

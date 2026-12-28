@@ -433,7 +433,7 @@ const SHIRT=[[-.057,.175,.118,.003],[-.05,.195,.145,.003],[.02,.184,.133,.001],[
 function torso(p,id,y,tilt=0){
  const [sk,shirt]=people[id],body=group(p,0,y,0);body.rotation.x=tilt;
 loft(body,shirt,SHIRT,0,28,.0045);
- cyl(body,sk,0,.52,-.01,.056,.13,.062,2,20);
+ cyl(body,sk,0,.5,-.01,.045,.09,.06,2,20);
  // Anything printed on the shirt sits on its surface.
  const at=(x,y,lift=.002)=>{const [,w,d,z]=loftRow(SHIRT,y);return [x,y,z+d*Math.pow(max(0,1-(x/w)**2),.5)+lift]};
  const drawn=pts=>pts.map(p=>at(...p));
