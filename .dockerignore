@@ -1,0 +1,12 @@
+.git
+node_modules
+.env
+.env.*
+!.env.example
+public
+netlify
+Dockerfile*
+compose*.yml
+*.test.cjs
+playtest*
+wifi-host.cjs

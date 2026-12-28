@@ -1,5 +1,17 @@
 # Shared world
 
+## Docker
+
+Run `docker compose up --build -d` and open
+`http://127.0.0.1:4173/`. Stop the container with `docker compose down`.
+The Compose port is bound to localhost. For Wi-Fi or public hosting, configure
+an appropriate host binding and an HTTPS reverse proxy. Voice and secure
+browser features require HTTPS outside localhost.
+
+The default container keeps the world in memory, so restarting it resets
+progress. To persist progress, provide a Redis server and set `REDIS_URL`
+in the container environment. Store credentials outside the repository.
+
 Start one game server with `npm install` followed by `node demo-server.cjs`.
 Open `http://127.0.0.1:4173/` on the server's computer. The default bind address
 is localhost. For other devices, configure `HOST` and `PORT`, and put the server
