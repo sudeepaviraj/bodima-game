@@ -366,8 +366,8 @@ function renderWorld(T,canvas,terrain,renderer,view,house){
    if(renderer){
     let m=q.mesh;
     const rich=effects.real&&!low,reach=rich?Math.min(q.range,effects.real.REACH):Math.min(q.range,234);
-    m.visible=!q.skip&&!q.omit&&!(rich&&(q.simple||q.orb||q.swap&&effects.real.rides))&&(!q.fog||q.dynamic||q.sphere.center.distanceTo(view.position)<reach+q.sphere.radius);
-    if(m.visible){m.matrix.copy(q.matrix);if(q.shift&&rich&&effects.real.rides){const [sx,sy,sz,size=1]=q.shift;m.matrix.multiply(nudge.makeScale(size,size,size).setPosition(sx,sy,sz))}m.matrixWorldNeedsUpdate=true}
+    m.visible=!q.skip&&!q.omit&&!(rich&&(q.simple||q.orb||q.swap&&(q.swap===2?effects.real.built:effects.real.rides)))&&(!q.fog||q.dynamic||q.sphere.center.distanceTo(view.position)<reach+q.sphere.radius);
+    if(m.visible){m.matrix.copy(q.matrix);if(q.shift&&rich&&(q.shift.home?effects.real.built:effects.real.rides)){const [sx,sy,sz,size=1]=q.shift;m.matrix.multiply(nudge.makeScale(size,size,size).setPosition(sx,sy,sz))}m.matrixWorldNeedsUpdate=true}
    }
   }
   if(renderer)effects.draw(w,h,day,warm,hidden);else soft.draw(view,moving,!low)

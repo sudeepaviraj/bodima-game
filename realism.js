@@ -471,9 +471,9 @@ ${shineCode}
  // Modelled vehicles replace the simple ones once loaded. Each kind is drawn
  // in one go, with paint, wheel spin and lights set per vehicle.
  // Models are CC BY 4.0; the authors are credited in CREDITS.md and in game.
- const garage={ready:false,kinds:new Map(),meshes:[]},ROOM=48;
- function rideMaterial(unit,uvs,hubs,glass){
-  const set={...uniforms,rideSheet:garage.sheet,unit:{value:unit},uvs:{value:uvs},hubs:{value:hubs},localLight:shared.localLight,rain:shared.rain};
+ const garage={ready:false,built:false,kinds:new Map(),meshes:[]},ROOM=48;
+ function rideMaterial(unit,uvs,hubs,glass,sheet,still){
+  const set={...uniforms,rideSheet:sheet,unit:{value:unit},uvs:{value:uvs},hubs:{value:hubs},localLight:shared.localLight,rain:shared.rain};
   const vertex=`
    attribute vec4 pigment,make,ride;attribute float lit;
    uniform float unit,uvs;uniform vec3 hubs[7];
@@ -485,13 +485,16 @@ ${shineCode}
      vec3 h=hubs[axle];float c=cos(ride.w),s=sin(ride.w);vec2 a=p.yz-h.xy;
      p.yz=h.xy+vec2(c*a.x-s*a.y,s*a.x+c*a.y);n.yz=vec2(c*n.y-s*n.z,s*n.y+c*n.z);
     }
-    vHigh=p.y;vec4 w=modelMatrix*instanceMatrix*vec4(p,1.);
+    // Buildings are stretched to fit their plot, so undo that for the normal.
+    vec3 fit=vec3(dot(instanceMatrix[0].xyz,instanceMatrix[0].xyz),dot(instanceMatrix[1].xyz,instanceMatrix[1].xyz),dot(instanceMatrix[2].xyz,instanceMatrix[2].xyz));
+    n/=max(fit,vec3(1e-6));
+    vHigh=p.y*sqrt(fit.y);vec4 w=modelMatrix*instanceMatrix*vec4(p,1.);
     point=w.xyz;vN=mat3(instanceMatrix)*n;st=uv*uvs;vTone=pigment;vMake=vec4(make.xy,made.z,floor(made.w/16.));vPaint=ride.rgb;vLit=lit;
     gl_Position=projectionMatrix*viewMatrix*w;
    }`;
   const mat=new T.ShaderMaterial({side:T.DoubleSide,transparent:glass,depthWrite:!glass,uniforms:set,vertexShader:vertex,fragmentShader:`
    varying vec2 st;varying vec3 vN,point,vPaint;varying vec4 vTone;varying vec4 vMake;varying float vLit,vHigh;
-   uniform highp sampler2DArray rideSheet;uniform vec3 localLight[6];uniform vec4 roomLamps[4];uniform float rain;
+   uniform highp sampler2DArray rideSheet,photoColor;uniform float photoReady,photoTone[${PHOTO.length}];uniform vec3 localLight[6];uniform vec4 roomLamps[4];uniform float rain;
    ${atmosphere}${shadowCode}${shineCode}
    float speck(vec3 p){p=fract(p*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
    void main(){
@@ -501,16 +504,37 @@ ${shineCode}
     float rough=vMake.x,metal=vMake.y,painted=vTone.a;
     vec3 base=pow(vTone.rgb,vec3(2.2));
     if(painted>.5)base=vPaint*.8;
-    if(vMake.z>.5){vec4 t=texture(rideSheet,vec3(st,vMake.z-1.));base=mix(t.rgb,vPaint*min(t.r/.214,1.3)*.8,t.a);painted=t.a;rough=mix(rough+.25,rough,t.a);}
+    float lamp0=vMake.w,window=0.;vec3 fx=dFdx(point),fy=dFdy(point);
+    ${still?`vec2 room=vec2(abs(plane.x)>abs(plane.z)?point.z:point.x,point.y);
+    if(vMake.z>127.5){
+     // Plain surfaces borrow the world's photographed plaster, tiles and wood.
+     float pl=vMake.z-128.,rep=pl==6.?2.6:pl==4.?1.2:pl==7.?2.2:2.5;vec2 at,gx,gy;
+     if(abs(plane.y)>.93){at=point.xz;gx=fx.xz;gy=fy.xz;}
+     else{
+      // On walls and roof slopes the picture's height runs uphill.
+      vec3 side=normalize(vec3(plane.z,0.,-plane.x)),rise=cross(plane,side);
+      at=vec2(dot(point,side),dot(point,rise));gx=vec2(dot(fx,side),dot(fx,rise));gy=vec2(dot(fy,side),dot(fy,rise));
+     }
+     if(painted>.5)base=vPaint*.82;
+     if(photoReady>.5){vec3 ph=textureGrad(photoColor,vec3(at/rep,pl),gx/rep,gy/rep).rgb;float mark=dot(ph,vec3(.2126,.7152,.0722))/photoTone[int(pl)];
+      base=pl==6.?ph:base*mix(1.,mark,pl==0.?.5:.85);}
+     else if(pl==6.)base=vec3(.25,.075,.03);
+     float streak=speck(vec3(floor(at.x*3.),2.,3.))*smoothstep(.3,1.,fract(at.y*.21));if(pl==0.)base*=1.-.16*streak;
+     painted=0.;
+    }else if(vMake.z>.5){
+     base=texture(rideSheet,vec3(st,vMake.z-1.)).rgb;painted=0.;
+     if(lamp0>4.5){float dark=dot(base,vec3(.3,.59,.11));window=smoothstep(.09,.03,dark)*step(abs(plane.y),.3);base*=1.35;rough=mix(rough,.12,window);}
+    }
+    if(lamp0>3.5&&lamp0<4.5)window=1.;`:`if(vMake.z>.5){vec4 t=texture(rideSheet,vec3(st,vMake.z-1.));base=mix(t.rgb,vPaint*min(t.r/.214,1.3)*.8,t.a);painted=t.a;rough=mix(rough+.25,rough,t.a);}`}
     // Road dust collects low on the body.
-    float dust=(1.-smoothstep(.1,.75,vHigh))*.22*(1.-rain*.7);
+    float dust=(1.-smoothstep(.1,.75,vHigh))*.22*(1.-rain*.7)*${still?'.8':'1.'};
     base=mix(base,vec3(.19,.14,.095),dust*(.7+.3*speck(floor(point*90.))));rough=clamp(rough+dust*.8-rain*.1,.05,1.);
     float nv=max(dot(n,sight),.001);
     bool inside=abs(point.x)<2.75&&point.z>-3.36&&point.z<20.9&&point.y<3.25;
     float ndl=max(dot(n,sunBeam),0.),shade=sunLight.x+sunLight.z>.001?tapShadow(point,plane):0.;
     vec3 fill=mix(ground,zenith*.5+horizon*.62,n.y*.5+.5)*1.3;
     if(inside)fill=horizon*.16+vec3(.03);
-    fill*=mix(.45,1.,smoothstep(.0,.55,vHigh+max(n.y,0.)*.4));
+    fill*=mix(${still?'.75':'.45'},1.,smoothstep(.0,.55,vHigh+max(n.y,0.)*.4));
     vec3 direct=sunLight*shade,f0=mix(vec3(.045),base,metal),matte=base*(1.-metal);
     vec3 mirror=reflect(-sight,n),around=inside?fill*1.4:mix(skyTone(mirror),fill,rough*rough);
     float open=mix(.3,1.,smoothstep(-.12,.3,mirror.y));
@@ -527,6 +551,7 @@ ${shineCode}
     int lamp=int(vMake.w+.5);float on=max(vLit,0.);
     if(lamp==1)c+=vec3(1.,.91,.72)*on*5.*smoothstep(.02,.4,max(base.r,base.g));
     if(lamp==2)c+=vec3(base.r,base.g*.35,base.b*.2)*on*3.;
+    ${still?`if(window>.05&&eveningLamps>.05){vec2 cell=floor(vec2(room.x/2.4,room.y/3.));float home=speck(vec3(cell,floor(dot(plane.xz,vec2(3.,7.))+.5)+floor(point.x/40.)));c+=mix(vec3(1.,.66,.3),vec3(.85,.9,1.),step(.86,home))*step(.58,home)*window*eveningLamps*(.35+.5*fract(home*13.));}`:''}
     if(lamp==3)c+=vec3(1.,.83,.55)*eveningLamps*1.6;
     ${glass?'float a=mix(.5,.95,pow(1.-nv,3.));c=around*(.08+.9*pow(1.-nv,4.))+base*fill+direct*min(gloss(n,sight,sunBeam,vec3(.05),.05),vec3(8.));gl_FragColor=vec4(airlight(c,-sight,reach),a);':'gl_FragColor=vec4(airlight(c,-sight,reach),1.);'}
    }`});
@@ -534,11 +559,19 @@ ${shineCode}
   return {mat,depth}
  }
  async function loadVehicles(){
-  const [file,colour,mask]=await Promise.all([fetch('vehicles.bin?v=3'),picture('vehicles-color'),picture('vehicles-mask')]);
-  if(!file.ok)throw Error('vehicle models are missing');
+  await loadModels('vehicles',true);
+  garage.rides=land.list.filter(q=>q.look&&garage.kinds.has(q.look)&&q.swap!==2);garage.ready=true
+ }
+ async function loadBuildings(){
+  await loadModels('buildings',false);
+  garage.homes=land.list.filter(q=>q.look&&garage.kinds.has(q.look)&&q.swap===2);garage.built=true
+ }
+ async function loadModels(title,moving){
+  const [file,colour,mask]=await Promise.all([fetch(title+'.bin?v=4'),picture(title+'-color'),moving?picture(title+'-mask'):null]);
+  if(!file.ok)throw Error('models are missing');
   const data=await new Response(file.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),length=new DataView(data).getUint32(4,true);
   const head=JSON.parse(new TextDecoder().decode(new Uint8Array(data,8,length))),from=8+length,[across,,cell]=head.sheet;
-  garage.sheet={value:await stack(colour,across,cell,head.layers,small()?256:512,renderer.getContext().SRGB8_ALPHA8,mask)};
+  const sheet={value:await stack(colour,across,cell,head.layers,small()?cell/4:moving?cell:cell,renderer.getContext().SRGB8_ALPHA8,mask)};
   for(const [name,m] of Object.entries(head.models)){
    const hubs=Array.from({length:7},(_,i)=>new V(...(m.hubs[i-1]||[0,0,0]))),kind={lods:[]};
    for(const l of m.lods){
@@ -551,7 +584,7 @@ ${shineCode}
      const count=glass?l.glass:l.solid;if(!count)continue;
      const g=new T.BufferGeometry();for(const [k,v] of Object.entries(shared3))g.setAttribute(k,v);
      g.setIndex(new T.BufferAttribute(whole.subarray(glass?l.solid:0,(glass?l.solid:0)+count),1));
-     const material=rideMaterial(l.s,l.ts,hubs,glass),mesh=new T.InstancedMesh(g,material.mat,ROOM);
+     const material=rideMaterial(l.s,l.ts,hubs,glass,sheet,!moving),mesh=new T.InstancedMesh(g,material.mat,ROOM);
      mesh.count=0;mesh.visible=false;mesh.frustumCulled=false;mesh.matrixAutoUpdate=false;mesh.renderOrder=glass?3:0;
      mesh.userData={plant:true,shadow:material.depth,noShadow:glass};parts.push(mesh);garage.meshes.push(mesh);world.add(mesh)
     }
@@ -559,14 +592,20 @@ ${shineCode}
    }
    garage.kinds.set(name,kind);await rest()
   }
-  garage.rides=land.list.filter(q=>q.look);garage.ready=true
  }
  const tones=new Map(),lacquer=c=>{if(!tones.has(c))tones.set(c,[16,8,0].map(n=>((c>>n&255)/255)**2.2));return tones.get(c)};
  function parade(eye){
-  if(!garage.ready)return;
+  if(!garage.ready&&!garage.built)return;
   for(const kind of garage.kinds.values())for(const l of kind.lods)l.count=0;
   const evening=uniforms.eveningLamps.value;
-  for(const q of garage.rides){
+  for(const q of garage.homes||[]){
+   if(q.skip)continue;
+   const e=q.frame.elements,d=hypot(e[12]-eye.x,e[14]-eye.z),kind=garage.kinds.get(q.look);if(d>REACH+25)continue;
+   const l=kind.lods[d<(q.look==='shutter'?22:62)?0:1];if(l.count>=ROOM)continue;
+   const i=l.count++;placed.multiplyMatrices(q.matrix,q.frame);for(const m of l.parts)m.setMatrixAt(i,placed);
+   const c=lacquer(q.tint??0xffffff);l.paint.setXYZW(i,c[0],c[1],c[2],0);l.lit.setX(i,evening)
+  }
+  for(const q of garage.rides||[]){
    if(q.omit||q.skip)continue;
    const kind=garage.kinds.get(q.look),e=q.matrix.elements,d=hypot(e[12]-eye.x,e[13]-eye.y,e[14]-eye.z);
    if(!kind||d>REACH)continue;
@@ -579,6 +618,7 @@ ${shineCode}
    l.paint.needsUpdate=l.lit.needsUpdate=true
   }
  }
+ const placed=new T.Matrix4();
  // Sheets are cut into texture layers a few at a time to keep frames smooth.
  async function loadPhotos(){
   const [colour,surface,leaves]=await Promise.all(['materials-color','materials-surface','materials-plants'].map(picture));
@@ -780,7 +820,7 @@ ${shineCode}
  }
  return {MAT,REACH,uniforms,vertexHead,vertexBody,fragmentHead,fragmentBody,plants,setSky,
   // Called once, when High graphics is first drawn.
-  prepare(links){Object.assign(shared,links);turnTo=new T.Quaternion();paintLayers();grow();loadPhotos().catch(err=>console.warn('Using generated textures:',err.message));loadVehicles().catch(err=>console.warn('Using simple vehicles:',err.message))},
+  prepare(links){Object.assign(shared,links);turnTo=new T.Quaternion();paintLayers();grow();loadPhotos().catch(err=>console.warn('Using generated textures:',err.message));loadVehicles().catch(err=>console.warn('Using simple vehicles:',err.message));loadBuildings().catch(err=>console.warn('Using simple buildings:',err.message))},
   visit(eye){
    for(const p of plants){
     const s=p.far.boundingSphere,d=s.center.distanceTo(eye)-s.radius;
@@ -788,7 +828,7 @@ ${shineCode}
    }
    mow(eye);parade(eye)
   },
-  get rides(){return garage.ready},
+  get rides(){return garage.ready},get built(){return garage.built},
   hide(){for(const m of garage.meshes)m.visible=false;for(const p of plants){p.far.visible=false;if(p.near)p.near.visible=false}for(const c of cells.values())if(c.mesh)c.mesh.visible=false},
   // Performance mode should not even walk over the detailed plants.
   attach(on){

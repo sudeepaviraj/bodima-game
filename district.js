@@ -92,7 +92,7 @@ const districtV11=(()=>{
    try{let pic=new Image();pic.src=n+'.jpg';await pic.decode();photos[n]=pic}catch{}
   }))
  }
- function build({as,MAT,leaf:clump,tile,box,face,rod,ball,label,roof,block,tree,palm,shrub,floorY,road,tint,make,rr,pick,bulb,person,shops,routes,sign,beginBuilding,endBuilding}){
+ function build({facade,as,MAT,leaf:clump,tile,box,face,rod,ball,label,roof,block,tree,palm,shrub,floorY,road,tint,make,rr,pick,bulb,person,shops,routes,sign,beginBuilding,endBuilding}){
   const chalk=0xf8f4e8,ink=0x243545,leaf=0x287747,clay=0xb84932,steel=0x637785,teal=0x146959;
   function panel(pic,a,b,c,d){
    if(!photos[pic])return;
@@ -533,6 +533,7 @@ const districtV11=(()=>{
    market:['Bananas',80,0x7b6134,'FARM PRODUCE'],cafe:['Milk tea',70,0x995641,'COFFEE   •   MILK TEA'],
    repair:['Tool kit',300,0x375f74,'BIKE SERVICE'],hotel:['Egg roti',130,0xb35141,'SHORT EATS   •   RICE']
   };
+  const homes=['bungalow','modern','bungalow','villa'];let home=0;
   function village(p){
    const {kind:k,x,z,w,d,name}=p,y=floorY(x,z),half=w/2,edge=z+d/2;
    const b=(c,i,h,j,a,r,e)=>box(c,x+i,y+h,z+j,a,r,e);
@@ -567,10 +568,13 @@ const districtV11=(()=>{
    if(k==='stupa'||k==='temple')return temple(p);
    if(!goods[k]){
     const destructible=k==='house'&&plots.includes(p)&&beginBuilding;
-    if(destructible)beginBuilding(p,plots.indexOf(p),y);
+    const shell=destructible?beginBuilding(p,plots.indexOf(p),y):make();
     const levels=k==='school'||k==='flat'?2:1,h=levels*3.07,paint=pick([0xefca98,0xd49e73,0xecddbd,0xb8d8b8,0xc0c4dc]);
     b(paint,0,h/2-.35,0,w,h+.7,d);block(x,z,w,d,h+2);
     b(0x826658,0,.18,0,w+.05,.36,d+.06);
+    if(k==='flat')facade(shell,'flats',x,y-.1,z,w+.4,17.4,d+.4,paint);
+    else if(k==='school')facade(shell,'school',x,y-.05,z,w+.6,7.8,d+1.2,paint);
+    else{const look=homes[home++%4];facade(shell,look,x,y-.08,z,...{bungalow:[w+.7,4.75,d+1.2],modern:[w*.8,7.1,d+1],villa:[w*.92,7.3,d+1.3]}[look],paint)}
     roof(x,y+h,z,w+.58,d+.59,1.7,pick([0xb45534,0x9e432f,0x51746e]));
     const n=k==='school'?3:1;
     for(let t of [-1,1])for(let i=-n;i<=n;i++)for(let f=0;f<levels;f++){
@@ -581,10 +585,12 @@ const districtV11=(()=>{
     if(k==='school'){
      b(chalk,0,2.56,d/2+.39,w,.18,.91);
      for(let t of [-1,1])b(chalk,t*(half-.38),1.31,d/2+.68,.19,2.62,.2);
-     label(name,x,y+2.97,edge+.63,5.36,.72,0,'#315664');
+     label(name,x,y+2.97,edge+.63,5.36,.72,0,'#315664').shift=Object.assign([0,.9,.12],{home:true});
     }
     for(let t of [-1,1])if(!road(x+t*half,edge,1.35))shrub(x+t*(half-.48),edge,.69,true);
     if(destructible)endBuilding();
+    // Footings hide any gap where the ground slopes under a modelled house.
+    tile(x,z);b(0x8d8174,0,-.45,0,w-.12,1,d-.12);
     return
    }
    let [item,price,col,sub]=goods[k];const grocery=k==='grocer'||k==='market',green=0x205e55;
@@ -617,7 +623,12 @@ const districtV11=(()=>{
       roof(x+t*1.66,y+5.01,edge-2.99,2.41,1.65,.87,0x355b48)
      }
     }
-   }else roof(x,y+3.05,z,w+.59,d+.47,1.36,0x9d4a35);
+   }else{
+    // Hotels carry real upper floors over the open counter.
+    if(k==='hotel')facade(make(),'inn',x,y+3.02,z-.1,w+.3,10.4,d,0xffffff);
+    roof(x,y+3.05,z,w+.59,d+.47,1.36,0x9d4a35);tile(x,z)
+   }
+   if(k!=='hotel'&&k!=='cafe'){facade(make(false,false,90),'shutter',x,y-.02,z-d/2-.42,min(4.6,w*.68),2.75,.55,0xffffff,PI);tile(x,z)}
    const bg='#'+col.toString(16).padStart(6,'0');
    b(ink,0,2.715,front+.23,w,.746,.13);
    label(name,x,y+2.717,edge+.316,w*(grocery?.54:.985),.723,0,bg,'#fff7e0',sub);
@@ -736,9 +747,19 @@ const districtV11=(()=>{
    for(let t of [-1,1]){
     const u=x+t*12,a=rr(15,20),f=3+Math.floor(rr(0,7)),h=f*3.18;
     tile(u,z);city.push({name:names[n],kind:'tower',x:u,z,w:a,d:21});
+    const ratio=h/a,look=f>7?'tower':ratio<.62?'office2':ratio<.9?'office3':ratio<1.25?(n%2?'office1':'hotel'):'office4';
+    const high=look==='tower';
+    if(high){
+     // A glazed lobby under the modelled storeys. It stays inside the plain
+     // tower's walls, so Performance graphics never shows it.
+     tile(u,z);box(0x9a9184,u,8.25,z,a-.1,.5,20.9);box(0x26343b,u,9.9,z,a-1.1,3.9,19.7);
+     for(let q of [-1,1])for(let k=-3;k<=3;k++)box(0xb9b1a3,u+k*(a-.8)/6,9.9,z+q*10.1,.42,3.9,.6);
+     for(let q of [-1,1])for(let k=-2;k<=2;k++)box(0xb9b1a3,u+q*(a/2-.35),9.9,z+k*4.6,.5,3.9,.42)
+    }
+    facade(make(),look,u,high?11.75:7.98,z,high?a*1.02:a+.4,high?h*1.75-3.8:h+2,21.4,0xffffff);
     box(c,u,8+h/2,z,a,h,21);block(u,z,a,21,h+.76);
     box(chalk,u,8+h,z,a+.61,.54,21.8);box(steel,u,8+h+1.1,z,a*.45,2,9);
-    const windows=make(false,false,205);
+    const windows=make(false,false,205);windows.swap=2;
     for(let l=0;l<f;l++){
      let y=9.75+l*3.18;
      for(let q of [-1,1]){
@@ -759,6 +780,8 @@ const districtV11=(()=>{
      if(!n){box(chalk,u,14.54,z+10.84,4.22,4.22,.33);for(let k of [-1,1])box(0xd73845,u,14.54,z+11.09,k>0?1:3.27,k>0?3.27:1,.18)}
     }else if(t===-1)label(names[n],u,11.65,z+11.59,a-.6,1.18,0,'#253f4a');
     const trim=[0x214557,0x995032,0x3b6964,0x916247][(n+(t>0?2:0))%4];
+    // The plain tower's own trim; modelled towers have theirs built in.
+    make().swap=2;
     for(let q of [-1,1]){
      const side=z+q*10.71;
      box(trim,u,9.65,side,4.8,3.3,.31);
@@ -771,6 +794,7 @@ const districtV11=(()=>{
     }
     if(n%3===0)for(let l=1;l<f;l+=2)box(trim,u,8.12+3.18*l,z,a+.37,.31,21.45);
     if(n%2===0)box(0x4b6c5b,u,8+h+.37,z,a-1,.26,19);
+    tile(u,z);
     for(let q of [-1,1]){
      let a=x+t*22.11,b=z+q*16.4;tile(a,b);rod(steel,[a,8,b],[a,13.6,b],.102,.079);
      box(ink,a,13.71,b,.59,.16,.59);bulb(a,13.44,b,.2)

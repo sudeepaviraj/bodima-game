@@ -42,6 +42,12 @@ function valley(T){
   if(!batches.has(k))batches.set(k,make(false,false,range));
   q=batches.get(k)
  }
+ // Name the modelled building that High graphics shows in place of a batch.
+ // Its front faces +Z before turning; size is the plot's width, height, depth.
+ function facade(batch,look,x,y,z,w,h,d,paint,turn=0){
+  batch.swap=2;batch.look=look;batch.tint=paint;
+  batch.frame=new M().makeRotationY(turn).multiply(new M().makeScale(w,h,d)).setPosition(x,y,z);return batch
+ }
  function vert([x,y,z],color,u=0,v=0){
   q.xyz.push(x,y,z);q.colors.push(color>>16,color>>8&255,color&255);q.uv.push(u,v);
   q.norm.push(nx,ny,nz);q.kind.push(matter<0?surfaces.guess(color,q.dynamic&&!construction,q.gloss):matter)
@@ -136,7 +142,7 @@ function valley(T){
  }
  function block(x,z,w,d,h=20){const entry=[x-w/2,z-d/2,x+w/2,z+d/2,h];if(construction)entry.building=construction;blocks.push(entry)}
  function beginBuilding(plot,id,y){
-  const batch=make(true,false,234);construction={id,x:plot.x,z:plot.z,y,batch,collapsedAt:null};destructibleBuildings.push(construction)
+  const batch=make(true,false,234);construction={id,x:plot.x,z:plot.z,y,batch,collapsedAt:null};destructibleBuildings.push(construction);return batch
  }
  function endBuilding(){construction=null}
  function label(text,x,y,z,w,h,angle,bg,fg='#fff2cb',sub=''){
@@ -148,7 +154,7 @@ function valley(T){
   if(sub){g.font='bold '+.19*H+'px Arial';g.fillText(sub,256,H*.789,450)}
   c.pixels=g.getImageData(0,0,512,H).data;q.texture=c;
   let a=w/2*cos(angle),b=w/2*sin(angle);
-  face(0xffffff,[x-a,y+h/2,z+b],[x+a,y+h/2,z-b],[x+a,y-h/2,z-b],[x-a,y-h/2,z+b]);q=old
+  face(0xffffff,[x-a,y+h/2,z+b],[x+a,y+h/2,z-b],[x+a,y-h/2,z-b],[x-a,y-h/2,z+b]);const made=q;q=old;return made
  }
  // Cast the local roofs and foliage onto the road. Split the paving only
  // in town, retaining the original terrain mesh across the distant hills.
@@ -491,7 +497,7 @@ function valley(T){
   rod(tint(c,1.1),u,v,.091)
  }
  // The opposite compound, its block wall and gate
- tile(15,7);box(cream,17,1.71,5,9.8,3.42,14.4);roof(17,3.42,5,11,15.71,2.51,0x98483a);block(17,5,9.8,14.4,5);
+ facade(make(),'bungalow',17,-.05,5,15.4,5.9,11,0xe2c9a0,-PI/2);box(cream,17,1.71,5,9.8,3.42,14.4);roof(17,3.42,5,11,15.71,2.51,0x98483a);block(17,5,9.8,14.4,5);
  for(let z of [.1,4.61,9.4]){
   box(0x774739,12.05,1.48,z,.12,1.65,1.82);box(0x59747b,11.97,1.48,z,.05,1.49,1.67)
  }
@@ -771,7 +777,7 @@ function valley(T){
    rod(0x84848d,[s*.076,0,0],[s*.076,.226*cos(j*tau/9),.226*sin(j*tau/9)],.013,.015,4,false)
   }
  }
- const extras=(typeof module!=='undefined'?require('./town.js'):townLife)({sheet,aside,loft,as,MAT,leaf,can,plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile,roof,block,shade,tree,shrub,palm,road,blocks,trunks,surface,floorY,stores,animations,frame,bike,fleet,rr,rand,pick,tint,art:typeof artwork==='function'?artwork:null,beginBuilding,endBuilding});
+ const extras=(typeof module!=='undefined'?require('./town.js'):townLife)({facade,sheet,aside,loft,as,MAT,leaf,can,plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile,roof,block,shade,tree,shrub,palm,road,blocks,trunks,surface,floorY,stores,animations,frame,bike,fleet,rr,rand,pick,tint,art:typeof artwork==='function'?artwork:null,beginBuilding,endBuilding});
  (typeof module!=='undefined'?require('./street-art.js'):streetArt)({plan,make,tile,box,face,ball,rod,roof,label,rr,pick,rand,block,tree,palm,shrub,floorY,road,tint,shops:extras.data.shops,lamps:extras.data.lamps,animations});
  // West road equipment counter. The display uses the carried prop designs.
  function equipment(type,x,y,z,dir=1){

@@ -16,6 +16,29 @@ removed, and repacked into `vehicles.bin`, `vehicles-color.jpg` and
 | Buses | [Generic Town Bus](https://sketchfab.com/3d-models/generic-town-bus-14fe03d792914d51b6c6250b393c44fd) | own.guest |
 | Trucks | [LCT 3000 '95 - Low poly model](https://sketchfab.com/3d-models/lct-3000-95-low-poly-model-663a0953c038434a918cb85725c88ffa) | Daniel Zhabotinsky |
 
+## Building models (CC BY 4.0)
+
+Also used under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+**Changes made:** cropped to single buildings, resized to each plot, recoloured,
+simplified, given the game's own wall and roof textures, and repacked into
+`buildings.bin` and `buildings-color.jpg`. Real signs, names and phone numbers
+were removed from the shutter, flats and school. The authors do not endorse this game.
+
+| In the game | Model | Author |
+|---|---|---|
+| Tiled houses | [English Bungalow](https://sketchfab.com/3d-models/english-bungalow-314f725168794d348a8f0c738fc0a3d2) | kelp.strewn |
+| Modern houses | [indian house model](https://sketchfab.com/3d-models/indian-house-model-293123c9f923450d9e015a43bbe4d75e) | Er.B.Nijithkumar |
+| Balcony houses | [White City](https://sketchfab.com/3d-models/white-city-d447c1df2a324179bc2781a7bfed5675) | imaginemotions |
+| Shop shutters | [Commercial Front With Garage Door, Philippines](https://sketchfab.com/3d-models/commercial-front-with-garage-door-philippines-a1ecd9e87c95444dbff19cfb82c4020b) | Alben Tan |
+| School | [school building](https://sketchfab.com/3d-models/school-building-d34ac09a3ca544df999485c4b311abcc) | swjeta |
+| Flats | [LOW POLY - ASIAN TOWER BLOCK](https://sketchfab.com/3d-models/low-poly-asian-tower-block-694adf5094fa41f99a245ed822293f47) | Colin.Greenall |
+| Hotels and Palm City | [Low rise wall to wall office building](https://sketchfab.com/3d-models/low-rise-wall-to-wall-office-building-1f341f8261af4fb6a0dc910c2aae37a6) | aitortilla01 |
+| Hotels and Palm City | [Low rise wall to wall office building](https://sketchfab.com/3d-models/low-rise-wall-to-wall-office-building-dcf171dca9174000a0fa8d44660253d0) | aitortilla01 |
+| Hotels and Palm City | [Low rise wall to wall office building](https://sketchfab.com/3d-models/low-rise-wall-to-wall-office-building-be7583ca46f5411d8921ac85d8c33f3f) | aitortilla01 |
+| Hotels and Palm City | [Low rise wall to wall office building](https://sketchfab.com/3d-models/low-rise-wall-to-wall-office-building-2dd3bdd5e0724eb1b1025a922fa754cf) | aitortilla01 |
+| Hotels and Palm City | [Mid rise wall to wall office building](https://sketchfab.com/3d-models/mid-rise-wall-to-wall-office-building-4d2c3f3450ef4e849056b88b49873ce2) | aitortilla01 |
+| Hotels and Palm City | [Hi rise apartment building](https://sketchfab.com/3d-models/hi-rise-apartment-building-f8c0a550cd1e441f85b46caeba6632f3) | aitortilla01 |
+
 The files came from [Objaverse](https://huggingface.co/datasets/allenai/objaverse),
 a collection published under ODC-By 1.0, on 29 December 2026.
 

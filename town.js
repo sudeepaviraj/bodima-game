@@ -1,5 +1,5 @@
 "use strict";
-function townLife({sheet,aside,loft,as,MAT,leaf,can,plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile,roof,block,shade,tree,shrub,palm,road,blocks,trunks,surface,floorY,stores,animations,frame,bike,fleet,rr,rand,pick,tint,art,beginBuilding,endBuilding}){
+function townLife({facade,sheet,aside,loft,as,MAT,leaf,can,plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile,roof,block,shade,tree,shrub,palm,road,blocks,trunks,surface,floorY,stores,animations,frame,bike,fleet,rr,rand,pick,tint,art,beginBuilding,endBuilding}){
  const {PI,sin,cos,abs,hypot,min,max,floor}=Math, tau=PI*2, M=T.Matrix4, V=T.Vector3;
  const ink=0x313043,cream=0xffefc3,wood=0x9b583b,red=0xdf5146,gold=0xffb835,green=0x18937c,blue=0x3085b3;
  const paints=[red,gold,green,blue,0xe07594,0x795294,0xef762e];
@@ -716,7 +716,7 @@ const bearded=!monk&&!woman&&(variant%3===0||vendor==='supplier'),curls=variant=
  }
  gear.sleep=make(true);box(blue,0,.054,0,.84,.105,2.17);ball(cream,0,.156,-.762,.356,.128,.201);
  const bags=[make(true)];box(0xe5ab53,0,-.177,0,.18,.28,.22);box(wood,0,-.019,0,.022,.08,.044);
- const city=plan.build({as,MAT,leaf,tile,box,face,rod,ball,label,roof,block,tree,palm,shrub,floorY,road,tint,make,rr,pick,bulb,person,shops,routes,sign,beginBuilding,endBuilding});
+ const city=plan.build({facade,as,MAT,leaf,tile,box,face,rod,ball,label,roof,block,tree,palm,shrub,floorY,road,tint,make,rr,pick,bulb,person,shops,routes,sign,beginBuilding,endBuilding});
  bay.build({tile,make,box,rod,face,ball,label,tint,roof,palm,tree,shrub,block,lamps,animations,person,rr,surface});
  // A separate holding cell keeps the player's jail time away from traffic.
  {
