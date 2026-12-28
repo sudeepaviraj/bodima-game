@@ -18,6 +18,8 @@ test('vehicle spawns clear terrain and passing traffic, and traffic yields to pa
  t.after(()=>{if(original===undefined)delete global.document;else global.document=original});
  const T=require('./three.min.js'),land=require('./valley.js')(T);
  const camera={position:new T.Vector3()},control={peers:new Map()};
+ assert.equal(land.can(0,5,.36,0),false,'vehicles cannot enter the boarding');
+ assert.equal(land.can(-1.8,-1.91,.36,0),true,'starter bike remains accessible in the yard');
  const move=seconds=>land.update(seconds,null,camera,970,1,control);
  for(const v of land.fleet){
   const radius=v.kind==='car'?.94:v.kind==='tuk'?.62:.36;

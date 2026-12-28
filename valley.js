@@ -845,7 +845,7 @@ function valley(T){
   if(!cam&&outsideBounds(x,z))return false;
   let y=surfaceAt(x,z,oldY);
   if(!cam&&((x+9)**2+(z+361)**2<11.78**2&&(abs(x+9)>.9||z< -359.24)))return false;
-  if(!cam&&(y<water+.22||abs(y-oldY)>.482||r>.28&&x<4.14&&x>2.64&&z>-1.54&&z<5.42))return false;
+  if(!cam&&(y<water+.22||abs(y-oldY)>.482||r>.28&&(x<4.14&&x>2.64&&z>-1.54&&z<5.42||abs(x)<2.65+r&&z>0-r&&z<20.85+r)))return false;
   const pt=campusPoint(x,z);
   if(pt&&y>12.4){
    const {u,v}=pt;

@@ -41,7 +41,9 @@ function run(model,lightData){
  const spots=[[1.483,5.66,.412,-.15],[-1.843,-.165,-.744,-.302],[-1.876,6.96,-2.918,-.091],[-.678,7.98,-1.804,-.432],[-.53,15.565,-2.492,-.254],[-.67,11.828,-2.043,-.426],[-1.992,18.015,-2.872,-.252],[5.456,5.782,1.488,-.12]];
  const taps=new Set(),keys=new Set(),panel=$('panel'),allBlocks=[...model.walls,...model.blocks];
  let yaw=0,pitch=0,crouch=false,t=0,zone=0,pet=0,aim=null,locked=false,drag=null,joyX=0,joyY=0,walk=0,toastTimer=0,changed=true,lastMouse=0,lastGrenade=-10000;
- const blasts=[];
+ const blasts=[],impacts=[];
+ function collisionVisual(x,z,power){if(power<2)return;impacts.push({x,z,y:land.surfaceAt(x,z)+.6,at:performance.now(),power:Math.min(1,power/18),seed:Math.random()*6.28});if(impacts.length>8)impacts.shift()}
+ function impactEffects(){const now=performance.now();for(let i=impacts.length-1;i>=0;i--){const hit=impacts[i],age=(now-hit.at)/1000;if(age>.65){impacts.splice(i,1);continue}test.set(hit.x,hit.y,hit.z);test.project(cam);if(test.z<0||test.z>1||Math.abs(test.x)>1.2||Math.abs(test.y)>1.2)continue;const x=(test.x+1)*innerWidth/2,y=(1-test.y)*innerHeight/2,scale=innerHeight*.035*(.5+hit.power),alpha=1-age/.65;ink.save();ink.globalAlpha=alpha;ink.lineWidth=2+hit.power*3;ink.strokeStyle='#ffde81';ink.beginPath();for(let j=0;j<12;j++){const a=hit.seed+j*Math.PI/6,r=scale*(.4+age*3)*(1+j%3*.3);ink.moveTo(x+Math.cos(a)*r*.45,y+Math.sin(a)*r*.45);ink.lineTo(x+Math.cos(a)*r,y+Math.sin(a)*r)}ink.stroke();ink.fillStyle='rgba(210,205,190,.35)';ink.beginPath();ink.arc(x,y,scale*(.25+age*2),0,Math.PI*2);ink.fill();ink.restore()}}
  const targetDir=new V(),ray=new V(),test=new V();
  let speedFactor=1,paused=false,lastHint='';
  // Movement, menus and activity cameras all use the selected resident.
@@ -145,7 +147,7 @@ function run(model,lightData){
   target.recoil=now;
   if(point.distanceTo(p)<6)tone(126,.17,.04,49,'triangle')
  }
- const trafficSnapshot=()=>land.trafficVehicles.map(v=>[v.x,v.z,v.yaw,v.vx,v.vz,v.phaseDelay].map(n=>Math.round((n||0)*1000)/1000));
+ const trafficSnapshot=()=>land.trafficVehicles.map(v=>v.ready?[v.x,v.z,v.yaw,v.vx,v.vz,v.phaseDelay].map(n=>Math.round((n||0)*1000)/1000):null);
  const crowdSnapshot=()=>land.crowd.map(n=>[n.x,n.z,n.heading||0].map(v=>Math.round((v||0)*1000)/1000));
  const network=valleyRooms({$,life,ctrl,choose,page,openPanel,show,takeOver,spawn,pose,snapshot,receive,progress,trafficSnapshot,crowdSnapshot});
  function clearPath(at){
@@ -1602,7 +1604,7 @@ function run(model,lightData){
    let braking=key(' ')||v*throttle<-.1;
    v=approach(v,key(' ')?0:throttle*(throttle<0?4:paved?(car?29:tuk?15:valleyRules.prices[bike.num]?25:21):10),advance*(braking?(weather?13:18):!throttle?3.7:car?6.2:7.8));
    // Steering requires motion and ramps in smoothly at low speed.
-   const steer=turn*(v<-.15?-1:1)*(car?1.4:tuk?1.61:1.99)*max(.36,1-.024*abs(v))*min(1,.24+abs(v)/1.8);
+   const steer=turn*(v<-.15?-1:1)*(car?1.4:tuk?1.61:1.99)*max(.36,1-.024*abs(v))*min(1,abs(v)/1.8);
    yaw-=steer*advance;bike.yaw=yaw;
    bike.lean=approach(bike.lean,-turn*(car||tuk?.035:.27)*min(1,abs(v)*.12),dt*1.4);
    const steps=max(1,Math.ceil(abs(v)*advance/.153));
@@ -1617,7 +1619,7 @@ function run(model,lightData){
      if(now-lastTrafficImpact>1000){
       lastTrafficImpact=now;
       const impact=Math.hypot(-v*sin(yaw)-traffic.vx,-v*cos(yaw)-traffic.vz);
-      bike.condition=max(0,bike.condition-max(1,impact-2)*1.15);
+      bike.condition=max(0,bike.condition-max(1,impact-2)*1.15);collisionVisual(x,z,impact);
       if(network.playing){
        network.send('traffic_hit',land.trafficVehicles.indexOf(traffic),max(1,impact-2));
        if(impact>8&&bike.kind==='bike')pendingCrash={vx:-v*sin(yaw),vz:-v*cos(yaw),impact};
@@ -1644,7 +1646,7 @@ function run(model,lightData){
      const impact=abs(v);
      if(impact>3&&now-lastImpact>400){
       lastImpact=now;
-      bike.condition=max(0,bike.condition-(impact-3)*1.3);
+      bike.condition=max(0,bike.condition-(impact-3)*1.3);collisionVisual(x,z,impact);
       tone(95,.163,.09,33,'triangle');
       bike.lean=clamp(bike.lean+turn*.16,-.45,.45);
       // A parked vehicle can be pushed in solo play; online ownership stays
@@ -1707,7 +1709,7 @@ function run(model,lightData){
   market.update();land.clock=minOfDay;land.elapsed=t;
   land.update(t,ctrl.actor,cam,minOfDay,day,ctrl);
   land.indoors=!!campus();land.rain=weather;ambience.tick(land,p,ctrl,weather,day,yaw);
-  engine.draw(moving,t,day,warm);effects();climate();explosionEffects();combatEffects();dialogue();bearing();
+  engine.draw(moving,t,day,warm);effects();climate();explosionEffects();impactEffects();combatEffects();dialogue();bearing();
   if(ctrl.outside){
    updateRoom();roadHint();
    if(now-lastMini>133||lastMini<0){valleyMap($('mini').getContext('2d'),land,p,yaw,false,true,ctrl.riding);lastMini=now}
