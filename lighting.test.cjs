@@ -31,3 +31,26 @@ test('high-quality ground materials include procedural surface detail',()=>{
  assert(ground.fragmentShader.includes('vec4 lamp=headlamps[i]'));
  assert(!normal.fragmentShader.includes('float coarse=noise'))
 });
+
+test('surface types follow colour, size and use',()=>{
+ const {id,guess}=require('./surfaces.js');
+ assert.equal(guess(0x59747b,false,false,.05,1.49,1.67),id.glass);
+ assert.equal(guess(0x774739,false,false,2.4,.12,.2),id.beam);
+ assert.equal(guess(0x774739,false,false,.12,1.65,.12),id.wood);
+ assert.equal(guess(0xffe6c2,false,false,9.8,3.4,14),id.plaster);
+ assert.equal(guess(0xc33e37,true,true),id.paint);
+ assert.equal(guess(0x282839,true,true),id.rubber);
+ assert.equal(guess(0xc17447,true),id.skin)
+});
+
+test('high and performance graphics use separate shaders',()=>{
+ class V{} class ShaderMaterial{constructor(o){Object.assign(this,o)}}
+ class Vector3{constructor(x=0,y=0,z=0){this.x=x;this.y=y;this.z=z}}
+ const T={Vector3,Vector4:V,Vector2:V,Matrix4:V,ShaderMaterial,DoubleSide:1};
+ const rich=lighting(T,{capabilities:{isWebGL2:true}},{},{},{}).material({fog:true},null,{});
+ assert.equal(rich.other.other,rich);
+ assert(rich.fragmentShader.includes('sampler2DShadow'));
+ assert(!rich.other.fragmentShader.includes('sampler2DShadow'));
+ const basic=lighting(T,{capabilities:{isWebGL2:false}},{},{},{}).material({fog:true},null,{});
+ assert.equal(basic.other,undefined);assert(!basic.fragmentShader.includes('sampler2DShadow'))
+});

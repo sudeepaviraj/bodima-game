@@ -92,7 +92,7 @@ const districtV11=(()=>{
    try{let pic=new Image();pic.src=n+'.jpg';await pic.decode();photos[n]=pic}catch{}
   }))
  }
- function build({tile,box,face,rod,ball,label,roof,block,tree,palm,shrub,floorY,road,tint,make,rr,pick,bulb,person,shops,routes,sign,beginBuilding,endBuilding}){
+ function build({leaf:clump,tile,box,face,rod,ball,label,roof,block,tree,palm,shrub,floorY,road,tint,make,rr,pick,bulb,person,shops,routes,sign,beginBuilding,endBuilding}){
   const chalk=0xf8f4e8,ink=0x243545,leaf=0x287747,clay=0xb84932,steel=0x637785,teal=0x146959;
   function panel(pic,a,b,c,d){
    if(!photos[pic])return;
@@ -713,7 +713,7 @@ const districtV11=(()=>{
     let u=x+rr(-7,7),z=s*rr(107,195)-32,h=rr(7,21);
     if(road(u,z,10))continue;
     tile(u,z);const y=floorY(u,z);rod(0x5f5943,[u,y-1,z],[u,y+h*.7,z],.48,.23,5,false);
-    ball(pick([0x3a7659,0x3b8053,0x659344]),u,y+h*.71,z,h*.59,h*.55,h*.55,5,3,.22)
+    clump(pick([0x3a7659,0x3b8053,0x659344]),u,y+h*.71,z,h*.59,h*.55,h*.55,5,3,.22)
    }
   }
   for(let x of [512,782,1110,1429,1691,1980,2203]){

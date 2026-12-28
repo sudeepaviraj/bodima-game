@@ -1,5 +1,5 @@
 "use strict";
-function townLife({can,plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile,roof,block,shade,tree,shrub,palm,road,blocks,trunks,surface,floorY,stores,animations,frame,bike,fleet,rr,rand,pick,tint,art,beginBuilding,endBuilding}){
+function townLife({leaf,can,plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile,roof,block,shade,tree,shrub,palm,road,blocks,trunks,surface,floorY,stores,animations,frame,bike,fleet,rr,rand,pick,tint,art,beginBuilding,endBuilding}){
  const {PI,sin,cos,abs,hypot,min,max,floor}=Math, tau=PI*2, M=T.Matrix4, V=T.Vector3;
  const ink=0x313043,cream=0xffefc3,wood=0x9b583b,red=0xdf5146,gold=0xffb835,green=0x18937c,blue=0x3085b3;
  const paints=[red,gold,green,blue,0xe07594,0x795294,0xef762e];
@@ -119,7 +119,7 @@ function townLife({can,plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,
   let x=rr(-416,416),z=rr(-416,416);
   if(plan.reserve(x,z)||bay.bay(x,z)||max(abs(x),abs(z))<275||road(x,z,5)||floorY(x,z)<.28||min(hypot(x-352,z+12),hypot(x+345,z+12),hypot(x-5,z-338),hypot(x,z+342))<38)continue;
   tile(x,z,174);let y=floorY(x,z),h=rr(3,9);
-  rod(wood,[x,y-.45,z],[x,y+h*.72,z],.19,.118,4,false);ball(pick([0x47885a,0x518c42,0x649352,0x3e7857,0xd67c61]),x,y+.81*h,z,h*.35,h*.5,h*.37,6,4,.18)
+  rod(wood,[x,y-.45,z],[x,y+h*.72,z],.19,.118,4,false);leaf(pick([0x47885a,0x518c42,0x649352,0x3e7857,0xd67c61]),x,y+.81*h,z,h*.35,h*.5,h*.37,6,4,.18,174)
  }
 
  // Street crowds use local coordinates so feet follow the road grade.
@@ -436,7 +436,7 @@ function townLife({can,plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,
  // Distances are measured along the actual smoothed road centre lines.
  const traffic=[],trafficVehicles=[];
  function automobile(kind,paint){
-  const body=make(true),bus=kind===1,truck=kind===2,van=kind===3,police=kind===5,tuk=kind===4;
+  const body=make(true);body.gloss=true;const bus=kind===1,truck=kind===2,van=kind===3,police=kind===5,tuk=kind===4;
   const w=tuk?1.34:bus||truck?2.21:1.86,d=tuk?2.5:bus?8.1:truck?6.22:police?4.35:4.12,h=tuk?1.93:bus?3.02:truck?2.6:van?2.27:police?1.97:1.55;
   const glass=0x365064,tyre=0x252439,trim=0xd1d6d6;
   box(tyre,0,.36,0,w-.2,.21,d-.13);
@@ -607,7 +607,7 @@ function townLife({can,plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,
   }
   return q
  }));
- const sun=make(true,true);ball(0xffed9e,0,0,0,16,16,16,16,10,0);sun.glow=true;
+ const sun=make(true,true);ball(0xffed9e,0,0,0,16,16,16,16,10,0);sun.glow=true;sun.orb=true;
  const moon=make(true,true);ball(0xfff1cb,0,0,0,10,10,10,14,10,0);moon.night=Uint8Array.from(moon.colors);
  const stars=make(true,true);
  for(let i=0;i<456;i++){
@@ -633,7 +633,7 @@ function townLife({can,plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,
  }
  gear.sleep=make(true);box(blue,0,.054,0,.84,.105,2.17);ball(cream,0,.156,-.762,.356,.128,.201);
  const bags=[make(true)];box(0xe5ab53,0,-.177,0,.18,.28,.22);box(wood,0,-.019,0,.022,.08,.044);
- const city=plan.build({tile,box,face,rod,ball,label,roof,block,tree,palm,shrub,floorY,road,tint,make,rr,pick,bulb,person,shops,routes,sign,beginBuilding,endBuilding});
+ const city=plan.build({leaf,tile,box,face,rod,ball,label,roof,block,tree,palm,shrub,floorY,road,tint,make,rr,pick,bulb,person,shops,routes,sign,beginBuilding,endBuilding});
  bay.build({tile,make,box,rod,face,ball,label,tint,roof,palm,tree,shrub,block,lamps,animations,person,rr,surface});
  // A separate holding cell keeps the player's jail time away from traffic.
  {

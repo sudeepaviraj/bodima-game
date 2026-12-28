@@ -63,8 +63,11 @@ stop starts a pursuit and carrying weed through a search leads to custody.
 
 ## Graphics
 
-The default High mode includes procedural ground detail and the
-enhanced lighting pass on WebGL 2. Press `K` to switch to Performance mode if
+The default High mode uses WebGL 2 for physically based surfaces, sun and
+moon shadows, a cloudy sky, reflections and individual leaves and grass. All
+textures are generated at startup, so there are no image files to download.
+`surfaces.js` decides what each part is made of and `realism.js` holds the
+materials, sky and plants. Performance mode keeps the simpler flat style. Press `K` to switch to Performance mode if
 the frame rate drops. If the original baked lighting file is unavailable, the
 game estimates interior lighting from the room geometry and lamps.
 

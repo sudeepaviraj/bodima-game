@@ -214,7 +214,6 @@ h2{font-size:26px;margin:0 0 10px;letter-spacing:-.6px}dialog p{margin:0 0 16px}
 
 #detail{width:auto;padding:0 12px;min-height:33px;height:auto;font-size:13px;background:#ffce7a;color:#302431;font-weight:700}
 #detail[aria-pressed=false]{background:#454459;color:white}
-body.high #world{filter:contrast(1.038) saturate(1.065)}
-body.high #shade{background:radial-gradient(ellipse at 51% 44%,transparent 46%,#10142915 77%,#14133438),linear-gradient(#0b122f50,transparent 16%,transparent 80%,#15173644)}
+body.high #shade{background:linear-gradient(#0b122f50,transparent 16%)}
 
 @media(min-width:741px) and (pointer:fine){#destinations{max-height: min(51vh,485px);overflow-y:auto;padding-right:6px;scrollbar-color:#8e8d99 transparent}#atlasBody{align-items:start}}

@@ -14,8 +14,26 @@ function valley(T){
  const list=[],batches=new Map(),blocks=[],trunks=[],routes=[],animations=[],destructibleBuildings=[];
  let construction=null;
  let q;
+ // Each vertex records a surface type and, on curved parts, a smooth normal.
+ // Only the High renderer reads them. Colours still drive Performance mode.
+ const surfaces=typeof module!=='undefined'?require('./surfaces.js'):valleySurfaces,MAT=surfaces.id;
+ const greenery={leaves:[],palms:[],tufts:[]};
+ let matter=-1,nx=0,ny=0,nz=0;
+ const as=(kind,draw)=>{const old=matter;matter=kind;draw();matter=old};
+ // Plant shapes used by Performance mode live in batches of their own.
+ function plain(x,z,range,draw){
+  const old=q,site=construction;construction=null;
+  const k='plant'+floor(x/60)+','+floor(z/60)+','+(range<70?70:range<180?140:range);
+  if(!batches.has(k)){batches.set(k,make(false,false,range<70?70:range<180?140:range));q.simple=true}
+  q=batches.get(k);as(MAT.leaf,draw);q=old;construction=site
+ }
+ // A rounded clump of foliage. High mode replaces it with individual leaves.
+ function leaf(c,x,y,z,w,h=w,d=w,n=7,k=4,rough=.09,range=Infinity){
+  greenery.leaves.push([x,y,z,w,h,d,c]);
+  plain(x,z,range,()=>ball(c,x,y,z,w,h,d,n,k,rough))
+ }
  function make(dynamic=false,sky=false,range=Infinity){
-  q={xyz:[],idx:[],uv:[],colors:[],matrix:new M(),both:true,dynamic,sky,range,fog:!sky};list.push(q);return q
+  q={xyz:[],idx:[],uv:[],colors:[],norm:[],kind:[],matrix:new M(),both:true,dynamic,sky,range,fog:!sky};list.push(q);return q
  }
  function tile(x,z,range=Infinity){
   if(construction){q=construction.batch;return}
@@ -24,7 +42,8 @@ function valley(T){
   q=batches.get(k)
  }
  function vert([x,y,z],color,u=0,v=0){
-  q.xyz.push(x,y,z);q.colors.push(color>>16,color>>8&255,color&255);q.uv.push(u,v)
+  q.xyz.push(x,y,z);q.colors.push(color>>16,color>>8&255,color&255);q.uv.push(u,v);
+  q.norm.push(nx,ny,nz);q.kind.push(matter<0?surfaces.guess(color,q.dynamic&&!construction,q.gloss):matter)
  }
  function face(c,a,b,d,e){
   const i=q.xyz.length/3,one=typeof c==='number';
@@ -32,6 +51,7 @@ function valley(T){
   if(e){vert(e,one?c:c[3],0,1);q.idx.push(i+2,i+3,i)}
  }
  function box(c,x,y,z,w,h,d){
+  if(matter<0){as(surfaces.guess(c,q.dynamic&&!construction,q.gloss,w,h,d),()=>box(c,x,y,z,w,h,d));return}
   let a=x-w/2,b=x+w/2,l=y-h/2,u=y+h/2,g=z-d/2,k=z+d/2;
   const side=(i,j,m,n,f)=>face([tint(c,f),tint(c,f),tint(c,f*.8),tint(c,f*.8)],[i,u,j],[m,u,n],[m,l,n],[i,l,j]);
   side(a,k,b,k,.88);side(b,g,a,g,1.02);side(a,g,a,k,.75);side(b,k,b,g,.95);
@@ -39,15 +59,21 @@ function valley(T){
   face(tint(c,.6),[a,l,g],[b,l,g],[b,l,k],[a,l,k])
  }
  function rod(c,a,b,r,t=r,N=6,caps=true){
+  if(matter<0){
+   const kind=surfaces.guess(c,q.dynamic&&!construction,q.gloss),flat=hypot(b[0]-a[0],b[2]-a[2])>abs(b[1]-a[1]);
+   as(kind===MAT.wood&&flat?MAT.beam:kind,()=>rod(c,a,b,r,t,N,caps));return
+  }
   let n=new V(b[0]-a[0],b[1]-a[1],b[2]-a[2]).normalize();
   let s=new V(0,1,0);if(abs(n.y)>.92)s.set(0,0,1);
-  s.cross(n).normalize();let v=s.clone().cross(n),p,o;
+  s.cross(n).normalize();let v=s.clone().cross(n),p,o,n0,n1;
   for(let i=0;i<=N;i++){
    let d=cos(i*tau/N),f=sin(i*tau/N),l=s.x*d+v.x*f,m=s.y*d+v.y*f,k=s.z*d+v.z*f;
    let u=[a[0]+l*r,a[1]+m*r,a[2]+k*r],w=[b[0]+l*t,b[1]+m*t,b[2]+k*t];
+   n1=[l*127,m*127,k*127];
    if(i){face(tint(c,.84+.22*l+.24*m-.14*k),p,o,w,u);
+    if(N>4)q.norm.splice(q.norm.length-12,12,...n0,...n0,...n1,...n1);
     if(caps){face(tint(c,.74),a,p,u);face(tint(c,1.07),b,o,w)}}
-   p=u;o=w
+   p=u;o=w;n0=n1
   }
  }
  const shapes={};
@@ -61,11 +87,17 @@ function valley(T){
     shape.push([cos(a)*sin(u),cos(u),sin(a)*sin(u)])
    }
   }
+  if(matter<0){
+   const kind=surfaces.guess(c,q.dynamic&&!construction,q.gloss);
+   as(kind===MAT.metal&&!q.dynamic&&max(w,h,d)>.4?MAT.stone:kind,()=>ball(c,x,y,z,w,h,d,n,k,rough));return
+  }
   let start=q.xyz.length/3;
   for(const [a,b,f] of shape){
+   const u=a/w,s=b/h,t=f/d,l=127/(hypot(u,s,t)||1);nx=u*l;ny=s*l;nz=t*l;
    const v=1+rough*(rand()-.5)*2*(1-b*b);
    vert([x+w*v*a,y+h*v*b,z+d*v*f],tint(c,.918+.134*a+.249*b-.142*f+rough*(rand()-.5)))
   }
+  nx=ny=nz=0;
   for(let j=0;j<k;j++)for(let i=0;i<n;i++){
    let a=start+j*n+i,b=start+j*n+(i+1)%n;
    if(j)q.idx.push(a,b,a+n);if(j<k-1)q.idx.push(b,a+n,b+n)
@@ -152,6 +184,7 @@ function valley(T){
   if(hypot(x,z)<38)c=blend(0xd8b586,c,ramp(2.1,4.25,min(abs(z+12)-2,abs(x-6.5)+.72,x<3&&x>-3?abs(x)+.2:30)));
   return c
  };
+ matter=MAT.turf;
  for(let x=-459;x<459;x+=3)for(let z=-459;z<459;z+=3){
   tile(x,z);
   const a=[x,height(x,z),z],b=[x+3,height(x+3,z),z],d=[x+3,height(x+3,z+3),z+3],e=[x,height(x,z+3),z+3];
@@ -178,12 +211,14 @@ function valley(T){
  }
  // Ground batches get a subtle procedural surface in the high graphics mode.
  for(const batch of list)batch.ground=true;
+ matter=-1;
  // Sample the actual ground triangles for feet, tyres and small plants.
  function floorY(x,z){
   const h=x>=459?6:3,o=x>=459?459:0,i=floor((x-o)/h)*h+o,j=floor(z/h)*h,u=(x-i)/h,v=(z-j)/h;
   return height(i,j)*(1-max(u,v))+height(i+h,j+h)*min(u,v)+(u>v?height(i+h,j)*(u-v):height(i,j+h)*(v-u))
  }
  const water=-1.13;
+ matter=MAT.water;
  for(const riverX of [east,west]){
   for(let z=-459;z<459;z+=4){
    let x=riverX(z),xx=riverX(z+4);tile(x,z);
@@ -198,6 +233,7 @@ function valley(T){
    }
   }
  }
+ matter=-1;
  const network=[
   // The two smaller junctions remain offset, as on the sketch.
   [[214,93],[175,42],[147,1],[111,-11],[50,-12],[25,-12],[0,-12],[-34,-12],[-88,-12],[-137,-18],[-197,11],[-219,61]],
@@ -244,7 +280,7 @@ function valley(T){
    for(let s=-2;s<=2;s++)for(let t=-2;t<=2;t++){
     let k=cell(x,z)+1000*s+t;if(!points.has(k))points.set(k,[]);points.get(k).push(c)
    }
-   function strip(l,r,col,y=0){face(col,cross(a,l,y),cross(a,r,y),cross(b,r,y),cross(b,l,y))}
+   function strip(l,r,col,y=0,kind=j===1?MAT.soil:MAT.asphalt){as(kind,()=>face(col,cross(a,l,y),cross(a,r,y),cross(b,r,y),cross(b,l,y)))}
    const bridge=river(x,z)<15;
    const town=abs(z+12)<5&&x>-5&&x<11||abs(x-147)<6&&abs(z-1)<5||abs(x+137)<7&&abs(z+18)<6||abs(x)<5&&abs(z)>165;
    let base=j===1?0xd6b788:bridge?0x977567:0x595d65;
@@ -254,7 +290,7 @@ function valley(T){
      let c=base;for(let k=0;k<N;k++){
       const step=f=>({x:x+dx*f/N,z:z+dz*f/N,tx:mix(a.tx,b.tx,f/N),tz:mix(a.tz,b.tz,f/N)});
       let u=step(k),v=step(k+1),l=n*w/width,r=(n+1)*w/width;
-      face(c,cross(u,l),cross(u,r),cross(v,r),cross(v,l))
+      as(j===1?MAT.soil:MAT.asphalt,()=>face(c,cross(u,l),cross(u,r),cross(v,r),cross(v,l)))
      }
     }
     for(let n=0;n<4;n++)rand()
@@ -262,7 +298,7 @@ function valley(T){
    for(const sign of [-1,1]){
     const l=w*sign;
     if(!town&&!bridge){
-     strip(l,l+sign*.41,j===1?0xc69d72:0xb09575,-.024);
+     strip(l,l+sign*.41,j===1?0xc69d72:0xb09575,-.024,MAT.soil);
      if(j!==1)strip(l-sign*.16,l-sign*.235,0xf3dfb5,.016)
     }
     face(0x7b6455,cross(a,l),cross(b,l),cross(b,l,bridge?-.46:-.49),cross(a,l,bridge?-.46:-.49));
@@ -288,6 +324,7 @@ function valley(T){
  }
  // Painted sky and cloud banks follow camera translation, never the viewing angle.
  const sky=make(false,true);
+ matter=MAT.sky;
  const polar=(a,h,r)=>[sin(a)*r,h,cos(a)*r];
  const bands=[[-500,0xf8caae],[-7,0xffe6c5],[64,0xffd3a3],[146,0x95d1e5],[300,0x57afd8],[609,0x386eb0]];
  for(let i=0;i<72;i++){
@@ -298,6 +335,7 @@ function valley(T){
   }
   face(0x4688cd,polar(a,609,535),polar(b,609,535),[0,609,0])
  }
+ matter=MAT.cloud;
  for(let i=0;i<40;i++){
   let a=rand()*tau,[x,y,z]=polar(a,rr(69,230),437),s=rr(13,41);
   for(let m=0;m<6;m++){
@@ -308,6 +346,7 @@ function valley(T){
   }
  }
  // Layered ridges in the distance
+ matter=MAT.ridge;
  for(let n=0;n<3;n++){
   const radius=397-33*n,colors=[0x9cabc6,0x748faa,0x507e8b],c=colors[n];
   let last;
@@ -318,7 +357,9 @@ function valley(T){
    last=[top,foot]
   }
  }
+ matter=-1;
  function shade(x,z,w,d,c=0x648043){
+  if(matter<0){as(MAT.turf,()=>shade(x,z,w,d,c));return}
   const y=floorY(x,z),u=(floorY(x+w,z)-floorY(x-w,z))*.5,v=(floorY(x,z+d)-floorY(x,z-d))*.5;
   let last;
   for(let i=0;i<=10;i++){
@@ -334,9 +375,11 @@ function valley(T){
   footprint(x-h*.34,z+h*.42,3.19,2.13,.34);tile(x,z);shade(x-.47,z+.41,1.72,1.2);trunks.push([x,z,.23]);
   let p=[x,y-.42,z];
   for(let i=1;i<=6;i++){
-   let f=i/6,v=[x+l*sin(f*1.46),y+h*f,z+r*f];rod(i%2?0x9c7750:0x866346,p,v,.23-.02*i,.211-.02*i,6,false);p=v
+   let f=i/6,v=[x+l*sin(f*1.46),y+h*f,z+r*f];as(MAT.wood,()=>rod(i%2?0x9c7750:0x866346,p,v,.23-.02*i,.211-.02*i,6,false));p=v
   }
   const [X,Y,Z]=p;
+  greenery.palms.push([X,Y,Z,3.35*min(1,h*.153),close?1:0]);
+  plain(x,z,Infinity,()=>{
   for(let i=0;i<(close?14:10);i++){
    const a=i*2.4,L=rr(2.5,4.2)*min(1,h*.153),s=sin(a),c=cos(a),f=rr(.43,1.48),
      base=pick([0x408447,0x34805a,0x86b539,0x528f36,0x629e32]),K=close?7:4;
@@ -346,23 +389,24 @@ function valley(T){
     face(tint(base,side>0?.81+u*.21:1.08+u*.15),tip(u,0),tip(v,0),tip(min(1.02,v+.09),w*.7),tip(u+.103,w))
    }
   }
+  });
   if(close)for(let i=0;i<6;i++)ball(i%2?0xb48728:0x8f9a31,X+.25*cos(i),Y-.19-.2*rand(),Z+.22*sin(i),.16,.21,.16,5,3)
  }
  function tree(x,z,h,pink=false){
   if(meadow(x,z))h*=.11;
   let y=floorY(x,z),w=h*.42,c=pink?pick([0xf98e88,0xfa7169,0xffb078]):pick([0x499461,0x69a341,0x438859,0x79af4a,0x5d9036]);
   footprint(x-h*.36,z+h*.44,w*1.38,w*1.16,.46);tile(x,z);trunks.push([x,z,.27]);shade(x-w*.3,z+w*.42,w,w*.72);
-  rod(0x6a5140,[x,y-.48,z],[x,y+h*.67,z],h*.052,h*.025,5,false);
-  ball(c,x,y+h*.75,z,w,w*.98,w,7,5,.18);
+  as(MAT.wood,()=>rod(0x6a5140,[x,y-.48,z],[x,y+h*.67,z],h*.052,h*.025,5,false));
+  leaf(c,x,y+h*.75,z,w,w*.98,w,7,5,.18);
   tile(x,z,95);
   for(let i=0;i<3;i++){
    let a=i*2.11+z;
-   ball(tint(c,rr(.85,1.15)),x+cos(a)*w*.78,y+h*rr(.55,.83),z+sin(a)*w*.77,w*.67,w*.61,w*.7,6,4,.16)
+   leaf(tint(c,rr(.85,1.15)),x+cos(a)*w*.78,y+h*rr(.55,.83),z+sin(a)*w*.77,w*.67,w*.61,w*.7,6,4,.16,95)
   }
  }
  function shrub(x,z,w,flowers=false){
   footprint(x-.27*w,z+.3*w,w*1.44,w*1.29,.61);tile(x,z,103);let y=floorY(x,z);
-  ball(pick([0x558b38,0x377455,0x689539]),x,y+w*.32,z,w,w*.77,w*.91,7,4,.21);
+  leaf(pick([0x558b38,0x377455,0x689539]),x,y+w*.32,z,w,w*.77,w*.91,7,4,.21,103);
   if(flowers)for(let i=0;i<7;i++){
    let a=i*2.37;
    ball(i%2?0xff9e43:0xef5269,x+cos(a)*w*.71,y+w*rr(.6,1.11),z+sin(a)*w*.71,.085,.074,.095,4,2)
@@ -381,7 +425,7 @@ function valley(T){
  box(0xb99979,0,-.034,-5.65,4.82,.078,4.56);
  for(const t of [-1,1])box(0xf2cf84,t*2.28,.017,-5.55,.086,.018,4.37);
  box(0xd6bea0,0,-.196,8.72,5.39,.39,24.2);
- box(0xad9783,0,3.197,8.72,5.67,.094,24.36);
+ box(0xad9783,0,3.207,8.72,5.67,.094,24.36);
  box(0xbfa895,3.32,3.145,4.82,1.41,.2,1.52);
  block(0,2.407,5.32,5.13,3.25);
  for(const t of [-1,1])block(2.52*t,-1.75,.32,3.22,3.25);
@@ -406,6 +450,7 @@ function valley(T){
   }
  }
  function roof(x,y,z,w,d,h,c){
+  if(matter<0){as(MAT.roof,()=>roof(x,y,z,w,d,h,c));return}
   let a=[x-w/2,y,z-d/2],b=[x+w/2,y,z-d/2],e=[x-w/2,y,z+d/2],f=[x+w/2,y,z+d/2],
    u=[x-w*.31,y+h,z],v=[x+w*.31,y+h,z];
   face(c,a,b,v,u);face(tint(c,.85),e,f,v,u);face(tint(c,.73),a,e,u);face(tint(c,1.14),b,f,v);
@@ -495,7 +540,7 @@ function valley(T){
  for(let i=-5;i<=5;i++){
   let x=FX+i*2.35,z=FZ+rr(1.8,4.7),h=rr(10,16);
   ball(i%2?0x536569:0x596971,x,h*.34,z,3.71,h*.68,4.12,7,5,.15);
-  ball(0x579055,x,h*.92,z,3.44,2.33,3.1);block(x,z,5.2,6.11,17);
+  leaf(0x579055,x,h*.92,z,3.44,2.33,3.1);block(x,z,5.2,6.11,17);
  }
  for(let i=-6;i<6;i++){
   let x=FX+i*.63,h=10.6+.43*cos(i),z=FZ-1.9+rr(-.53,.57),c=pick([0x8cdedd,0xb3edef,0xe1fff4,0x69c6d4]);
@@ -535,7 +580,7 @@ function valley(T){
    let x=cx+i*2.49+2.15*cos(j*.3),z=cz+j*1.68;
    if(plan.reserve(x,z)||road(x,z,1.2)||river(x,z)<15)continue;
    tile(x,z,135);
-   ball(i%2?0x6b9f34:0x88b63a,x,floorY(x,z)+.23,z,1,.83,1.18,5,3,.12)
+   leaf(i%2?0x6b9f34:0x88b63a,x,floorY(x,z)+.23,z,1,.83,1.18,5,3,.12,135)
   }
  }
  for(let i=0;i<2260;i++){
@@ -558,7 +603,8 @@ function valley(T){
   tile(x,z,64);
   for(let j=0;j<4;j++){
    let u=rr(x-1,x+1),k=rr(z-1,z+1),y=floorY(u,k);
-   for(let m=0;m<3;m++)face(m%2?0x729a36:0x99bc3f,[u-.12,y,k],[u+.1,y,k],[u+rr(-.28,.28),y+rr(.25,.62),k+rr(-.18,.18)])
+   greenery.tufts.push([u,y,k,.5]);
+   plain(x,z,64,()=>{for(let m=0;m<3;m++)face(m%2?0x729a36:0x99bc3f,[u-.12,y,k],[u+.1,y,k],[u+rr(-.28,.28),y+rr(.25,.62),k+rr(-.18,.18)])})
   }
  }
  for(let i=0;i<23;i++){
@@ -591,22 +637,23 @@ function valley(T){
   let x=i%3?rr(8.53,9.35):rr(3.94,4.59),z=rr(-6.3,18);
   if(x<5&&z>2.86&&z<7||x>8&&z<1.21&&z>-2.5)continue;
   tile(x,z,65);
-  for(let j=0;j<7;j++){
+  greenery.leaves.push([x,.2,z,.42,.36,.42,i%2?0x5c8f36:0x4b7f3c]);greenery.tufts.push([x,0,z,.75]);
+  plain(x,z,65,()=>{for(let j=0;j<7;j++){
    let a=j*.918,h=rr(.18,.79),u=sin(a),v=cos(a),c=pick([0x91b436,0xaac72d,0x42923b,0x37784a]);
    face([0x254a32,c,tint(c,1.41),c],[x,0,z],[x+.24*u-.11*v,h*.83,z+.24*v+.11*u],[x+.531*u,h,z+.531*v],[x+.24*u+.113*v,h*.67,z+.24*v-.113*u])
-  }
+  }});
   if(i%3===0)ball(0xff7355,x,.79,z,.091,.081,.093,5,3)
  }
  for(let j=0;j<390;j++){
   const x=6.5+(j%2?1:-1)*rr(.86,1.69),z=rr(-8,14),w=rr(.018,.084);tile(x,z,40);
-  face(pick([0xa8876f,0xc19b77,0xe2bd80]),[x,.063,z],[x+w,.063,z+.033],[x+.04,.063,z+.061])
+  as(MAT.soil,()=>face(pick([0xa8876f,0xc19b77,0xe2bd80]),[x,.063,z],[x+w,.063,z+.033],[x+.04,.063,z+.061]))
  }
  // Rocks, ferns and reflected light around the base of the falls.
  tile(FX,FZ);
  for(let i=0;i<45;i++){
   const side=i%2?1:-1,x=FX+side*rr(4,10.85),z=rr(-3.81,3.11),r=rr(.52,1.75);
   ball(pick([0x6c797a,0x4b6266,0x727b73]),x,-.91,z,r*1.18,r*1.37,r,7,5,.15);
-  if(i%3===1)ball(0x629e47,x,-.75+r,z,r,.52,r,7,4,.13)
+  if(i%3===1)leaf(0x629e47,x,-.75+r,z,r,.52,r,7,4,.13)
  }
  for(let i=0;i<52;i++){
   let x=FX+rr(-3.73,3.73),z=rr(-1.88,.7),w=rr(.36,1.29);
@@ -646,7 +693,7 @@ function valley(T){
  const fleet=rules.bikes.map(([name,x,z,yaw,color],num)=>({name,x,z,yaw,color,num,kind:rules.kind(num),lights:false,passengers:[],fares:0,fuel:100,condition:100,driver:null,passenger:null,spin:0,lean:0,speed:0}));
  const bike=fleet[0];
  const metal=0xbcc5c8,rubber=0x282839,red=0xe33829,brass=0xffb637;
- const frame=make(true);
+ const frame=make(true);q.gloss=true;
  const axial=(color,x,y,z,r,length,N=16)=>rod(color,[x-length/2,y,z],[x+length/2,y,z],r,r,N);
  for(let s of [-1,1]){
   rod(iron,[s*.134,.351,-.687],[s*.123,.43,.02],.036);
@@ -687,13 +734,13 @@ function valley(T){
  }
  const wheels=[];
  for(let z of [-.703,.75]){
-  wheels.push(make(true));axial(rubber,0,0,0,.334,.137,26);axial(metal,0,0,0,.247,.142,25);
+  wheels.push(make(true));q.gloss=true;axial(rubber,0,0,0,.334,.137,26);axial(metal,0,0,0,.247,.142,25);
   axial(0x3f4050,0,0,0,.217,.15,22);axial(0xadb4b9,0,0,0,.082,.174,12);
   for(let s of [-1,1])for(let j=0;j<9;j++){
    rod(0x84848d,[s*.076,0,0],[s*.076,.226*cos(j*tau/9),.226*sin(j*tau/9)],.013,.015,4,false)
   }
  }
- const extras=(typeof module!=='undefined'?require('./town.js'):townLife)({can,plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile,roof,block,shade,tree,shrub,palm,road,blocks,trunks,surface,floorY,stores,animations,frame,bike,fleet,rr,rand,pick,tint,art:typeof artwork==='function'?artwork:null,beginBuilding,endBuilding});
+ const extras=(typeof module!=='undefined'?require('./town.js'):townLife)({leaf,can,plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile,roof,block,shade,tree,shrub,palm,road,blocks,trunks,surface,floorY,stores,animations,frame,bike,fleet,rr,rand,pick,tint,art:typeof artwork==='function'?artwork:null,beginBuilding,endBuilding});
  (typeof module!=='undefined'?require('./street-art.js'):streetArt)({plan,make,tile,box,face,ball,rod,roof,label,rr,pick,rand,block,tree,palm,shrub,floorY,road,tint,shops:extras.data.shops,lamps:extras.data.lamps,animations});
  // West road equipment counter. The display uses the carried prop designs.
  function equipment(type,x,y,z,dir=1){
@@ -911,7 +958,7 @@ function valley(T){
   return lamp
  });
  for(let b of list){
-  b.xyz=Float32Array.from(b.xyz);b.colors=Uint8Array.from(b.colors);b.idx=Uint32Array.from(b.idx);b.uv=Float32Array.from(b.uv);
+  b.xyz=Float32Array.from(b.xyz);b.colors=Uint8Array.from(b.colors);b.idx=Uint32Array.from(b.idx);b.uv=Float32Array.from(b.uv);b.norm=Int8Array.from(b.norm);b.kind=Uint8Array.from(b.kind);
   b.sphere=new T.Sphere();new T.Box3().setFromArray(b.xyz).getBoundingSphere(b.sphere)
  }
  // Shared roadsters use one geometry with individual paint and world transforms.
@@ -938,7 +985,15 @@ function valley(T){
    if(!part.omit)part.matrix.makeRotationY(c.yaw).setPosition(c.x,c.altitude,c.z)
   }))
  }
- return {remoteModels,dogs,dealer,fleet,plan,outsideBounds,bay,list,sky,bike,can,tilt,update,surfaceAt,road,district,east,west,stores,routes,land,destructibleBuildings,...extras.data}
+ // Keep loose grass off roads, buildings, paving and the water's edge.
+ const plazas=[[5,338,36],[0,-342,38],[352,-12,37],[-345,-12,37]];
+ function turf(x,z){
+  if(x>2325||max(abs(x)*(x<0?1:0),abs(z))>414||roofed(x,z)||abs(x)<3.4&&z>-8.6&&z<21.6||plan.reserve(x,z)||bay.bay(x,z)||river(x,z)<13||road(x,z,.62)||plazas.some(a=>hypot(x-a[0],z-a[1])<a[2]))return null;
+  const y=floorY(x,z),c=gColor(x,z,y);
+  if((c>>8&255)-(c>>16)<6||collisionGrid.get(floor(x/collisionCell)+','+floor(z/collisionCell))?.blocks.some(b=>x>b[0]-.12&&x<b[2]+.12&&z>b[1]-.12&&z<b[3]+.12))return null;
+  return y
+ }
+ return {greenery,turf,remoteModels,dogs,dealer,fleet,plan,outsideBounds,bay,list,sky,bike,can,tilt,update,surfaceAt,road,district,east,west,stores,routes,land,destructibleBuildings,...extras.data}
 }
 if(typeof module!=='undefined')module.exports=valley;
 

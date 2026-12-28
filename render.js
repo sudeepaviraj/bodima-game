@@ -3,11 +3,22 @@ function renderHouse(T,canvas,model,lights,bytes,terrain){
  const gl=canvas.getContext('webgl2',{antialias:true,alpha:false})||canvas.getContext('webgl',{antialias:true,alpha:false});
  const view=new T.PerspectiveCamera(66,1,.044,1100);
  const list=model.items.slice(), M=T.Matrix4, textures={};
+ const surfaces=typeof module!=='undefined'?require('./surfaces.js'):valleySurfaces;
+ terrain.house={lamps:model.lamps,lights};
  let last=0;
  if(bytes.byteLength!==model.total*7)throw Error('Lighting data needs a refresh');
  for(let q of list){
   q.matrix=new M();q.colors=new Uint8Array(q.xyz.length);q.start=last;last+=q.colors.length/3*7;
   q.house=true;q.visible=true;
+  // Surface types and unlit colours for High graphics.
+  q.kind=Uint8Array.from(q.codes,code=>{
+   const mat=code>>>24,c=code&0xffffff,id=surfaces.id;
+   if(mat===2)return id.skin;
+   if(q.dynamic)return mat?id.smooth:id.cloth;
+   if(mat)return surfaces.guess(c)===id.metal?id.metal:id.smooth;
+   return surfaces.guess(c)
+  });
+  q.facet=Int8Array.from(q.norm,n=>n*127);q.pigment=new Uint8Array(q.xyz.length);
   // Distance to the openings controls soft daylight on the interior.
   q.skyLight=new Uint8Array(q.codes.length);
   for(let i=0,j=0;i<q.xyz.length;i+=3,j++){
@@ -33,6 +44,7 @@ function renderHouse(T,canvas,model,lights,bytes,terrain){
     let j=k+(lights[q.actor?q.actor.zone:bytes[k+6]]?3:0);
     const k0=i/3,original=q.codes[k0]&0xffffff,code=style?(original===shirt||q.actor.id===2&&original===0x158fda?style[1]:original===short?style[2]:original):original,window=q.dynamic?.456:q.skyLight[k0]/255;
     const lit=lights[q.actor?q.actor.zone:bytes[k+6]];
+    q.pigment[i]=code>>16&255;q.pigment[i+1]=code>>8&255;q.pigment[i+2]=code&255;
     const facing=.94+.15*q.norm[i]+.22*q.norm[i+1]-.085*q.norm[i+2];
     for(let a=0;a<3;a++){
      const base=code>>(16-a*8)&255, indoor=code===original?bytes[j+a]:base*(lit?.78:.32);
@@ -40,7 +52,7 @@ function renderHouse(T,canvas,model,lights,bytes,terrain){
      c[i+a]=Math.min(255,outdoor?base*facing+4:indoor+(255-indoor)*window*(lit?.34:.94)*base/255*[1,.973,.932][a])
     }
    }
-   if(q.mesh){q.mesh.geometry.attributes.color.needsUpdate=true;q.mesh.geometry.attributes.night.needsUpdate=true}
+   if(q.mesh){q.mesh.geometry.attributes.color.needsUpdate=true;q.mesh.geometry.attributes.night.needsUpdate=true;if(q.mesh.geometry.attributes.pigment)q.mesh.geometry.attributes.pigment.needsUpdate=true}
   }
  }
  relight();
@@ -302,17 +314,23 @@ function renderWorld(T,canvas,terrain,renderer,view,house){
  if(renderer)for(let b of list){
   const geo=new T.BufferGeometry();
   geo.setAttribute('position',new T.BufferAttribute(b.xyz,3));
-  geo.setAttribute('color',new T.BufferAttribute(b.colors,3,true));
+  const paint=new T.BufferAttribute(b.colors,3,true);geo.setAttribute('color',paint);
+  if(effects.real){
+   const count=b.xyz.length/3;
+   geo.setAttribute('pigment',b.pigment?new T.BufferAttribute(b.pigment,3,true):paint);
+   geo.setAttribute('facet',new T.BufferAttribute(b.facet||(b.norm?.length===count*3?b.norm:new Int8Array(count*3)),3,true));
+   geo.setAttribute('kind',new T.BufferAttribute(b.kind?.length===count?b.kind:new Uint8Array(count),1))
+  }
   geo.setAttribute('night',new T.BufferAttribute(b.night||b.colors,3,true));
   geo.setAttribute('uv',new T.BufferAttribute(b.uv,2));geo.setIndex(new T.BufferAttribute(b.idx,1));
-  let key=b.paving?'paving':b.shadow?'shadow':b.glow?'emission':b.ground?'ground':b.fog?(b.dynamic?'mobile':'street'):b.sky?'sky':'plain',mat=shared[key];
+  let key=b.paving?'paving':b.shadow?'shadow':b.glow?'emission':b.ground?'ground':b.fog?(b.dynamic?'mobile':'street'):b.sky?'sky':b.dynamic?'figure':'plain',mat=shared[key];
   if(!mat||b.texture&&!b.paving){
    const paper=b.texture?new T.CanvasTexture(b.texture):null;
    if(paper){if(b.paving)paper.wrapS=paper.wrapT=T.RepeatWrapping;paper.flipY=false;paper.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy())}
    mat=effects.material(b,paper,{sun,gold,haze});
    if(!paper||b.paving)shared[key]=mat
   }
-  const m=b.mesh=new T.Mesh(geo,mat);m.matrixAutoUpdate=false;m.userData.noShadow=!!(b.shadow||b.sky||b.glow||b.texture&&!b.house);scene.add(m)
+  const m=b.mesh=new T.Mesh(geo,mat);m.matrixAutoUpdate=false;m.userData.noShadow=!!(b.shadow||b.sky||b.glow||b.texture&&!b.house);m.userData.radius=b.sphere?.radius||0;m.userData.moving=!!b.dynamic;scene.add(m)
  }
  const soft=renderer?null:software(canvas,list);
  const houseCentre=new T.Vector3(0,1.5,8);let w=0,h=0;
@@ -344,7 +362,8 @@ function renderWorld(T,canvas,terrain,renderer,view,house){
    if(q.house)q.skip=far&&q.tex!=='lime'&&q.actor?.zone!==7;
    if(renderer){
     let m=q.mesh;
-    m.visible=!q.skip&&!q.omit&&(!q.fog||q.dynamic||q.sphere.center.distanceTo(view.position)<Math.min(q.range,234)+q.sphere.radius);
+    const rich=effects.real&&!low,reach=rich?Math.min(q.range,effects.real.REACH):Math.min(q.range,234);
+    m.visible=!q.skip&&!q.omit&&!(rich&&(q.simple||q.orb))&&(!q.fog||q.dynamic||q.sphere.center.distanceTo(view.position)<reach+q.sphere.radius);
     if(m.visible){m.matrix.copy(q.matrix);m.matrixWorldNeedsUpdate=true}
    }
   }

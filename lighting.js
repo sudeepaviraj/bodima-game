@@ -2,135 +2,119 @@
 // Shared palette, directional shadows and a depth-aware finishing pass.
 function valleyLighting(T,renderer,world,view,land){
  const {sin,cos,PI,min,max}=Math;
- const sunDirection=new T.Vector3(),shadowMatrix=new T.Matrix4();
- const supported=!!renderer?.capabilities.isWebGL2;
- const shadows=supported?new T.OrthographicCamera(-22,22,22,-22,.25,128):null;
+ const hdr=renderer?.extensions?.has?renderer.extensions.has('EXT_color_buffer_float')||renderer.extensions.has('EXT_color_buffer_half_float'):true;
+ const supported=!!renderer?.capabilities.isWebGL2&&hdr;
+ const real=supported?(typeof module!=='undefined'?require('./realism.js'):valleyRealism)(T,renderer,world,view,land):null;
  const high=()=>land.detail!==false;
- let depthTarget,screen,frame,finish,quadCamera,depth,centre=new T.Vector3();
  const lamps=Array.from({length:6},()=>new T.Vector3(0,-100,0));
  const headlamps=Array.from({length:3},()=>new T.Vector4());
- const uniforms={headlamps:{value:headlamps},rain:{value:0},beam:{value:sunDirection},localLight:{value:lamps},shadeProjection:{value:shadowMatrix},atlas:{value:null},rich:{value:0},seconds:{value:0}};
- function target(size){
-  const rt=new T.WebGLRenderTarget(size,size,{minFilter:T.LinearFilter,magFilter:T.LinearFilter,stencilBuffer:false});
-  rt.depthTexture=new T.DepthTexture(size,size,T.UnsignedIntType);
-  rt.depthTexture.minFilter=rt.depthTexture.magFilter=T.NearestFilter;
-  return rt
+ const uniforms={headlamps:{value:headlamps},rain:{value:0},localLight:{value:lamps},seconds:{value:0},...(real?.uniforms||{})};
+ // Two shadow maps: a sharp one around the viewer and a wide one for the hills.
+ let mode=true,near,far,depth,screen,soft,glowA,glowB,frame,quad,quadCamera,passes;
+ function shadowMap(size,span,range,every){
+  const rt=new T.WebGLRenderTarget(size,size,{stencilBuffer:false,generateMipmaps:false}),map=new T.DepthTexture(size,size,T.UnsignedIntType);
+  map.compareFunction=T.LessEqualCompare;map.minFilter=map.magFilter=T.LinearFilter;rt.depthTexture=map;
+  return {rt,map,size,span,range,every,tick:-1e9,at:new T.Vector3(1e6,0,0),beam:new T.Vector3(),matrix:new T.Matrix4(),camera:new T.OrthographicCamera(-span,span,span,-span,.5,range*2)}
  }
- if(supported){
-  depthTarget=target(1536);screen=target(1);
+ const pass=(uniforms,fragment)=>new T.ShaderMaterial({depthTest:false,depthWrite:false,uniforms,
+  vertexShader:'varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:'varying vec2 st;\n'+fragment});
+ function prepare(){
+  near=shadowMap(2048,25,70,.04);near.least=.09;near.step=1;
+  far=shadowMap(2048,150,300,.6);far.least=1.1;far.step=8;
+  uniforms.nearMap.value=near.map;uniforms.farMap.value=far.map;uniforms.nearView.value=near.matrix;uniforms.farView.value=far.matrix;
   depth=new T.MeshDepthMaterial({side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:1.25,polygonOffsetUnits:3});
-  uniforms.atlas.value=depthTarget.depthTexture;
-  frame=new T.Scene();quadCamera=new T.OrthographicCamera(-1,1,1,-1,0,1);
-  finish=new T.ShaderMaterial({
-   depthTest:false,depthWrite:false,
-   uniforms:{picture:{value:screen.texture},distances:{value:screen.depthTexture},pixel:{value:new T.Vector2()},warmth:{value:0},dusk:{value:0}},
-   vertexShader:'varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}',
-   fragmentShader:`
-   varying vec2 st;
-   uniform highp sampler2D picture,distances;
-   uniform vec2 pixel;
-   uniform float warmth,dusk;
-   float zAt(vec2 uvp){return .044/(1.-texture2D(distances,uvp).r*.99996);}
-   float val(vec3 c){return dot(c,vec3(.299,.587,.114));}
-   void main(){
-    vec3 c=texture2D(picture,st).rgb;
-    vec3 north=texture2D(picture,st+vec2(0.,pixel.y)).rgb;
-    vec3 east=texture2D(picture,st+vec2(pixel.x,0.)).rgb;
-    vec3 west=texture2D(picture,st-vec2(pixel.x,0.)).rgb;
-    vec3 south=texture2D(picture,st-vec2(0.,pixel.y)).rgb;
-    vec3 mean=(north+south+west+east)*.25;
-    float edge=max(abs(val(north-south)),abs(val(west-east)));
-    c=mix(c,mean,.35*smoothstep(.12,.56,edge));
-    float z=zAt(st),ao=0.;
-    vec3 shine=vec3(0.);
-    vec2 axis=vec2(.8,.6);
-    for(int i=0;i<8;i++){
-     axis=mat2(.737,-.676,.676,.737)*axis;
-     vec2 offset=axis*pixel*(4.+float(i)*2.7);
-     if(z<38.){
-      vec2 tap=offset*clamp(1.82/z,.38,1.3);
-      float a=(z-zAt(st+tap))/z,b=(z-zAt(st-tap))/z;
-      float occ=max(a,b)-abs(min(min(a,b),0.));
-      ao+=smoothstep(.002,.034,occ)*(1.-smoothstep(.065,.36,max(a,b)));
+  screen=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,samples:4,stencilBuffer:false,minFilter:T.LinearFilter,magFilter:T.LinearFilter});
+  screen.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);screen.depthTexture.minFilter=screen.depthTexture.magFilter=T.NearestFilter;
+  const plain={depthBuffer:false,minFilter:T.LinearFilter,magFilter:T.LinearFilter};
+  soft=new T.WebGLRenderTarget(1,1,plain);
+  glowA=new T.WebGLRenderTarget(1,1,{...plain,type:T.HalfFloatType});glowB=glowA.clone();
+  const distance='uniform highp sampler2D distances;float zAt(vec2 p){return .044/(1.-texture2D(distances,p).r*.99996);}';
+  passes={
+   // Contact shading from the depth of nearby surfaces, at half resolution.
+   ao:pass({distances:{value:screen.depthTexture},lens:{value:new T.Vector2()},pixel:{value:new T.Vector2()}},distance+`
+    uniform vec2 lens,pixel;
+    vec3 at(vec2 p){float z=zAt(p);return vec3((p*2.-1.)*lens*z,-z);}
+    void main(){
+     vec3 p=at(st);float z=-p.z;
+     if(z>70.){gl_FragColor=vec4(1.);return;}
+     vec3 r=at(st+vec2(pixel.x,0.))-p,l=p-at(st-vec2(pixel.x,0.)),u=at(st+vec2(0.,pixel.y))-p,d=p-at(st-vec2(0.,pixel.y));
+     vec3 n=normalize(cross(abs(r.z)<abs(l.z)?r:l,abs(u.z)<abs(d.z)?u:d));
+     float turn=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))*6.2832,sum=0.;
+     float radius=.42+.012*z;
+     for(int i=0;i<12;i++){
+      float a=turn+float(i)*2.39996,s=sqrt((float(i)+.5)/12.);
+      vec3 q=at(st+vec2(cos(a),sin(a))*s*radius/(z*lens*2.))-p;
+      float len=length(q);
+      sum+=max(0.,dot(q,n)/max(len,.001)-.09)*smoothstep(radius*1.7,radius*.4,len);
      }
-     vec3 hot=texture2D(picture,st+offset).rgb;
-     shine+=hot*smoothstep(.685,.97,val(hot));
+     gl_FragColor=vec4(vec3(mix(clamp(1.-sum*.2,.25,1.),1.,smoothstep(40.,70.,z))),1.);
+    }`),
+   bright:pass({picture:{value:screen.texture},pixel:{value:new T.Vector2()}},`uniform highp sampler2D picture;uniform vec2 pixel;
+    void main(){vec3 c=vec3(0.);for(int i=0;i<4;i++)c+=min(texture2D(picture,st+(vec2(float(i&1),float(i>>1))*2.-1.)*pixel).rgb,vec3(12.));
+     c*=.25;float v=max(c.r,max(c.g,c.b));gl_FragColor=vec4(c*smoothstep(1.1,3.2,v),1.);}`),
+   blur:pass({picture:{value:null},stride:{value:new T.Vector2()}},`uniform highp sampler2D picture;uniform vec2 stride;
+    void main(){vec3 c=texture2D(picture,st).rgb*.2;for(int i=1;i<5;i++){float w=i==1?.17:i==2?.12:i==3?.07:.04;c+=w*(texture2D(picture,st+stride*float(i)).rgb+texture2D(picture,st-stride*float(i)).rgb);}gl_FragColor=vec4(c,1.);}`),
+   finish:pass({picture:{value:screen.texture},contact:{value:soft.texture},glow:{value:glowA.texture},half2:{value:new T.Vector2()},exposure:{value:1},dusk:{value:0},distances:{value:screen.depthTexture}},distance+`
+    uniform highp sampler2D picture,contact,glow;uniform vec2 half2;uniform float exposure,dusk;
+    vec3 film(vec3 x){
+     x=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*x;
+     x=(x*(x+.0245786)-.000090537)/(x*(.983729*x+.432951)+.238081);
+     return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*x,0.,1.);
     }
-    c*=vec3(1.)-min(.33,ao*.037)*vec3(1.,.91,.72);
-    c+=shine*(.012+.013*dusk);
-    c=mix(vec3(val(c)),c,1.035);
-    c=(c-.42)*1.055+.42;
-    c+=vec3(.009,.015,.033)*(1.-smoothstep(.08,.48,val(c)));
-    c+=vec3(.035,.011,-.008)*smoothstep(.36,.94,val(c))*(.35+warmth);
-    float vignette=smoothstep(.28,.85,length((st-.5)*vec2(1.,.82)));
-    c*=1.-.10*vignette;
-    c=c/(1.+max(c-vec3(.72),vec3(0.))*.35);
-    gl_FragColor=vec4(clamp(c,0.,1.),1.);
-   }`
-  });
-  frame.add(new T.Mesh(new T.PlaneGeometry(2,2),finish))
+    void main(){
+     vec3 c=texture2D(picture,st).rgb;
+     float z=zAt(st),sum=0.,weight=0.;
+     for(int i=-1;i<=2;i++)for(int j=-1;j<=2;j++){
+      vec2 p=st+(vec2(float(i),float(j))-.5)*half2;
+      float w=1./(.02+abs(zAt(p)-z)/z);sum+=texture2D(contact,p).r*w;weight+=w;
+     }
+     c*=mix(vec3(1.),pow(vec3(sum/weight),vec3(1.,1.04,1.1)),.9);
+     c+=texture2D(glow,st).rgb*mix(.1,.34,dusk);
+     c=film(c*exposure);
+     c=pow(c,vec3(1./2.2));
+     c*=1.-.16*smoothstep(.35,.9,length((st-.5)*vec2(1.,.85)));
+     c+=(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)/255.;
+     gl_FragColor=vec4(c,1.);
+    }`)
+  };
+  frame=new T.Scene();quadCamera=new T.OrthographicCamera(-1,1,1,-1,0,1);
+  frame.add(quad=new T.Mesh(new T.PlaneGeometry(2,2),passes.finish));
+  real.prepare({localLight:uniforms.localLight,rain:uniforms.rain})
  }
+ const run=(material,target)=>{quad.material=material;renderer.setRenderTarget(target);renderer.render(frame,quadCamera)};
+ const axis=[new (T.Vector3)(),new (T.Vector3)(),new (T.Vector3)()];
+ function castShadows(map,eye,elapsed){
+  const beam=uniforms.sunBeam.value;
+  if(elapsed>=map.tick&&elapsed-map.tick<map.every&&eye.distanceToSquared(map.at)<map.step**2)return;
+  map.tick=elapsed;map.at.copy(eye);
+  // Move in whole texels so that edges stay still while walking.
+  const [x,y,c]=axis,step=map.span*2/map.size;
+  x.set(0,1,0).cross(beam).normalize();y.copy(beam).cross(x);
+  const u=Math.round(eye.dot(x)/step)*step,v=Math.round(eye.dot(y)/step)*step,w=Math.round(eye.dot(beam));
+  c.set(0,0,0).addScaledVector(x,u).addScaledVector(y,v).addScaledVector(beam,w);
+  map.camera.position.copy(c).addScaledVector(beam,map.range);map.camera.lookAt(c);map.camera.updateMatrixWorld();
+  map.matrix.multiplyMatrices(map.camera.projectionMatrix,map.camera.matrixWorldInverse);
+  const skipped=[];
+  for(const m of world.children){
+   if(!m.visible)continue;
+   if(m.userData.noShadow||m.userData.lawn||!m.userData.plant&&(m.userData.radius<map.least||map===far&&m.userData.moving)){m.visible=false;skipped.push(m);continue}
+   m.userData.look=m.material;m.material=m.userData.shadow||depth
+  }
+  renderer.setRenderTarget(map.rt);renderer.render(world,map.camera);
+  for(const m of world.children)if(m.userData.look){m.material=m.userData.look;m.userData.look=null}
+  for(const m of skipped)m.visible=true
+ }
+ // High and Performance graphics use separate programs; draw() swaps them.
  function material(b,paper,common){
+  const plain=surface(b,paper,common,null);
+  if(!real)return plain;
+  const rich=surface(b,paper,common,real);rich.rich=true;rich.other=plain;plain.other=rich;
+  return rich
+ }
+ function surface(b,paper,common,real){
   const outdoor=!!b.fog,shade=outdoor&&!b.glow&&!b.shadow;
   let code=b.shadow?'vec2 v=st*2.-1.;float f=max(0.,1.-dot(v,v));gl_FragColor=vec4(.065,.03,.09,rgb.r*f*f);':
   `vec3 c=rgb${paper?'*texture2D(tex,st).rgb':''};
-   ${shade&&supported?`
-    if(rich>.5 && across<110.){
-     vec3 n=normalize(cross(dFdx(point),dFdy(point)));
-     vec3 sight=normalize(cameraPosition-point);
-     if(dot(n,sight)<0.)n=-n;
-     float directional=dot(n,beam);
-     vec3 proj=(shadeProjection*vec4(point+n*.019,1.)).xyz*.5+.5;
-     float bias=.00043+.00041*(1.-clamp(directional,0.,1.));
-     float shadow=0.;
-     vec2 bd=abs(proj.xy-.5);
-     if(max(bd.x,bd.y)<.499&&sun>.01){
-      for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
-       vec2 d=vec2(float(i),float(j))*.00078;
-       shadow+=step(texture2D(atlas,proj.xy+d).r+bias,proj.z);
-      }
-      shadow*=.111111*(1.-smoothstep(.40,.495,max(bd.x,bd.y)));
-     }
-     float light=max(0.,directional)*(1.-shadow);
-     float rim=pow(1.-max(0.,dot(n,sight)),3.)*max(0.,dot(beam,-sight));
-     c*=mix(vec3(1.),mix(vec3(.78,.82,.95),vec3(1.23,1.12,1.025),light)-vec3(.15,.14,.085)*shadow,sun);
-     c+=vec3(1.,.73,.35)*rim*.173*sun;
-     if(sun<.99){
-      for(int i=0;i<6;i++){
-       vec3 L=localLight[i]-point;
-       float gain=max(0.,dot(n,normalize(L)))/(1.+dot(L,L)*.22);
-       c+=(1.-sun)*gain*vec3(.51,.271,.091)*(.36+c);
-      }
-     }
-     ${!b.dynamic&&(!paper||b.paving)?`
-     vec2 p=point.xz+point.y*vec2(.73,.44);
-     float grit=hash(floor(p*125.));
-     float wear=(grit-.5)*.073+(hash(floor(p*34.))-.5)*.041;
-     c*=1.+wear*(1.-smoothstep(2.,14.,across));
-     if(rain>.5&&n.y>.8){
-      float gloss=pow(max(0.,dot(reflect(-sight,n),beam)),16.);
-      c=mix(c*.81,haze,.16*pow(1.-abs(dot(sight,n)),2.))+vec3(.32,.29,.24)*gloss;
-     }
-     bool wet=abs(point.y+1.13)<.031||abs(point.y-.075)<.014&&(length(point.xz-vec2(-9.,-361.))<11.99||length((point.xz-vec2(334.,261.))/vec2(26.,16.))<1.02);
-     if(wet&&c.b>c.r){
-      float ripple=sin(4.*p.y+sin(p.x*3.+seconds)+seconds)*.5+.5*sin(11.*p.y+seconds*1.77);
-      vec3 normal=normalize(vec3(.092*cos(p.x*4.+seconds),1.,.139*ripple));
-      float fresnel=pow(1.-max(0.,dot(normal,sight)),3.);
-      c=mix(c,haze,fresnel*.59);
-      c+=vec3(1.,.87,.54)*pow(max(0.,dot(reflect(-beam,normal),sight)),62.)*sun;
-      c+=vec3(.42,.65,.67)*max(0.,ripple-.728)*.58;
-     }
-     ${b.ground?`
-     if(!wet&&across<70.){
-      float grass=smoothstep(-.035,.11,c.g-c.r)*smoothstep(.46,.85,abs(n.y));
-      vec2 g=point.xz;
-      float coarse=noise(g*.48),fine=noise(g*4.2);
-      float detail=(coarse-.5)*.21+(fine-.5)*.14;
-      float distanceFade=1.-smoothstep(20.,70.,across);
-      c*=1.+detail*grass*distanceFade;
-      c=mix(c,c*vec3(.89,1.025,.84),grass*coarse*.16*distanceFade);
-     }`:''}`:''}
-    }`:''}
    ${shade?`
    if(across<65.){
     for(int i=0;i<3;i++){
@@ -145,14 +129,13 @@ function valleyLighting(T,renderer,world,view,land){
     }
    }`:''}
    ${outdoor?'c=mix(c,haze,clamp((across-17.)*.00453,0.,.948));':''}
-   ${b.sky?`float disc=dot(normalize(point-cameraPosition),beam);
-    c+=vec3(.39,.255,.087)*sun*pow(max(0.,disc),45.);
-    c=mix(c,vec3(.87,.381,.292),gold*.38*exp(-abs(point.y-cameraPosition.y)/83.));`:''}
+   ${b.sky?`c=mix(c,vec3(.87,.381,.292),gold*.38*exp(-abs(point.y-cameraPosition.y)/83.));`:''}
     gl_FragColor=vec4(c,1.);`;
   return new T.ShaderMaterial({vertexColors:true,side:T.DoubleSide,transparent:!!b.shadow,depthWrite:!b.shadow,
    uniforms:{...common,...uniforms,tex:{value:paper},skyGain:{value:b.sky?1:.53}},
    vertexShader:`
     attribute vec3 night;
+    ${real?real.vertexHead:''}
     uniform float sun,gold,skyGain;
     varying vec3 point,rgb;
     varying vec2 st;
@@ -163,17 +146,17 @@ function valleyLighting(T,renderer,world,view,land){
      across=-p.z;st=uv;
      rgb=mix(night,color,sun);float w=gold*skyGain;
      rgb+=vec3(.23,.018,-.22*rgb.b)*w;
+     ${real?real.vertexBody:''}
      gl_Position=projectionMatrix*p;
     }`,
    fragmentShader:`
     varying vec3 point,rgb;
     varying vec2 st;
     varying float across;
-    uniform highp sampler2D atlas,tex;
-    uniform vec3 haze,beam,localLight[6];
+    uniform highp sampler2D tex;
+    uniform vec3 haze,localLight[6];
     uniform vec4 headlamps[3];uniform float rain;
-    uniform mat4 shadeProjection;
-    uniform float sun,gold,rich,seconds;
+    uniform float sun,gold,seconds;
     float hash(vec2 p){
      vec3 q=fract(p.xyx*.1031);
      q+=dot(q,q.yzx+33.33);
@@ -183,7 +166,10 @@ function valleyLighting(T,renderer,world,view,land){
      vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
      return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);
     }
-    void main(){${code}}`
+    ${real?real.fragmentHead:''}
+    void main(){
+     ${real?real.fragmentBody(b,!!paper&&!b.paving):code}
+    }`
   })
  }
  function draw(W,H,day,warm,hidden){
@@ -195,37 +181,44 @@ function valleyLighting(T,renderer,world,view,land){
    pos.set(x-sin(angle)*len,land.surfaceAt(x,z)+.9,z-cos(angle)*len,angle)
   }
   uniforms.rain.value=land.rain?1:0;
+  if(real&&mode!==high()){
+   mode=high();
+   for(const m of world.children)if(m.material.other&&(m.material.rich===true)!==mode)m.material=m.material.other;
+   if(passes)real.attach(mode)
+  }
   if(!supported||!high()){
-   uniforms.rich.value=0;renderer.render(world,view);return
+   renderer.setRenderTarget(null);renderer.render(world,view);return
   }
-  const time=land.clock??970,angle=(time-360)*PI/720;
-  const eye=view.position;
-  uniforms.rich.value=1;uniforms.seconds.value=land.elapsed||0;
-  sunDirection.set(-cos(angle),Math.max(.23,sin(angle)),.26*cos(angle)+.055).normalize();
-  const elapsed=land.elapsed||0;
-  if(!hidden&&day>.005&&(draw.tick===undefined||elapsed<draw.tick||elapsed-draw.tick>=.1)){
-   draw.tick=elapsed;
-   centre.set(Math.round(eye.x*2)*.5,Math.round(eye.y),Math.round(eye.z*2)*.5);
-   shadows.position.copy(centre).addScaledVector(sunDirection,61);
-   shadows.lookAt(centre);shadows.updateMatrixWorld();
-   shadowMatrix.multiplyMatrices(shadows.projectionMatrix,shadows.matrixWorldInverse);
-   const filtered=[];
-   for(let m of world.children)if(m.visible&&m.userData.noShadow){m.visible=false;filtered.push(m)}
-   world.overrideMaterial=depth;
-   renderer.setRenderTarget(depthTarget);renderer.render(world,shadows);
-   world.overrideMaterial=null;for(let m of filtered)m.visible=true
-  }
+  if(!passes)prepare();
+  const eye=view.position,elapsed=land.elapsed||0;
+  uniforms.seconds.value=elapsed;
+  real.setSky(land.clock??970,day,warm,land.rain,elapsed);
+  if(hidden)real.hide();else{real.show();real.visit(eye)}
+  if(!hidden){castShadows(far,eye,elapsed);castShadows(near,eye,elapsed)}
   if(day<1&&!hidden){
-   let nearest=land.lamps.map(a=>[a,(eye.x-a[0])**2+(eye.z-a[2])**2]).sort((a,b)=>a[1]-b[1]);
+   const nearest=land.lamps.map(a=>[a,(eye.x-a[0])**2+(eye.z-a[2])**2]).sort((a,b)=>a[1]-b[1]);
    for(let i=0;i<6;i++)lamps[i].fromArray(nearest[i][0])
   }
-  screen.setSize(W,H);
-  finish.uniforms.pixel.value.set(1/W,1/H);
-  finish.uniforms.dusk.value=1-day;finish.uniforms.warmth.value=warm;
+  // The closest lit bulbs give polished floors and metal their highlights.
+  const {lamps:bulbs=[],lights=[]}=land.house||{},inside=bulbs.map(a=>[a,(eye.x-a[0])**2+(eye.z-a[2])**2]).sort((a,b)=>a[1]-b[1]);
+  uniforms.roomLamps.value.forEach((q,i)=>{const a=inside[i]?.[0];if(a)q.set(a[0],a[1],a[2],lights[a[3]]?1:0);else q.w=0});
+  const HW=Math.ceil(W/2),HH=Math.ceil(H/2),QW=Math.ceil(W/4),QH=Math.ceil(H/4);
+  if(screen.width!==W||screen.height!==H){screen.setSize(W,H);soft.setSize(HW,HH);glowA.setSize(QW,QH);glowB.setSize(QW,QH)}
   renderer.setRenderTarget(screen);renderer.render(world,view);
-  renderer.setRenderTarget(null);renderer.render(frame,quadCamera)
+  const tall=Math.tan(view.fov*Math.PI/360);
+  passes.ao.uniforms.lens.value.set(tall*view.aspect,tall);passes.ao.uniforms.pixel.value.set(1/HW,1/HH);run(passes.ao,soft);
+  passes.bright.uniforms.pixel.value.set(1/W,1/H);run(passes.bright,glowA);
+  for(const wide of [1,2.6]){
+   passes.blur.uniforms.picture.value=glowA.texture;passes.blur.uniforms.stride.value.set(wide/QW,0);run(passes.blur,glowB);
+   passes.blur.uniforms.picture.value=glowB.texture;passes.blur.uniforms.stride.value.set(0,wide/QH);run(passes.blur,glowA)
+  }
+  const f=passes.finish.uniforms;f.half2.value.set(1/HW,1/HH);f.dusk.value=1-day;
+  // Eyes adapt between the street and the rooms.
+  const indoors=Math.abs(eye.x)<2.7&&eye.z>-3.3&&eye.z<20.9&&eye.y<3.2,goal=indoors?1.24:.98+.4*(1-day);
+  draw.adapt=draw.adapt===undefined?goal:draw.adapt+(goal-draw.adapt)*.06;f.exposure.value=draw.adapt;
+  run(passes.finish,null)
  }
- return {material,draw,supported}
+ return {material,draw,supported,real}
 }
 // Approximate the missing baked interior light using the actual surface
 // normals and each room's lamps. This is calculated once at startup.
