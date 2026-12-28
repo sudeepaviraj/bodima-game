@@ -69,9 +69,10 @@ function run(model,lightData){
   [.47,5.16,.62],[-.58,4.81,-1.65],[1.02,4.32,-.39],[.32,3.26,2.91],[.36,6.07,.04]
  ][id];
  let lastGate=true,hitAt=-10,hitPoint;
+ const finish=()=>ctrl.weapon?bank.data?.skins?.[ctrl.weapon-1]||0:0;
  function pose(){
   const foot=ctrl.officerFoot;
-  return {passenger:!!ctrl.passenger,seat:ctrl.seat||0,outfit:bank.data?.outfit||0,active:!document.hidden&&(!panel.open||!$('atlas').hidden),pursuit:wanted?[officer.x,officer.z,officer.yaw]:null,policeFoot:foot?{x:foot.x,z:foot.z,yaw:foot.yaw,walk:foot.walk||0,defeated:!!foot.defeated,striking:!!foot.strike&&performance.now()-foot.strike<500}:null,crashed:!!ctrl.crashed,vehicle:ctrl.vehicle??-1,jump:ctrl.jump||0,snack:ctrl.snack||0,weapon:ctrl.weapon||0,fuel:land.bike.fuel,condition:land.bike.condition,x:p.x,z:p.z,yaw:yaw+PI,step:walk,pitch,walk:panel.open?0:ctrl.walk,altitude:alt,bank:ctrl.bank,slope:ctrl.slope,riding:ctrl.riding,
+  return {passenger:!!ctrl.passenger,seat:ctrl.seat||0,outfit:bank.data?.outfit||0,finish:finish(),active:!document.hidden&&(!panel.open||!$('atlas').hidden),pursuit:wanted?[officer.x,officer.z,officer.yaw]:null,policeFoot:foot?{x:foot.x,z:foot.z,yaw:foot.yaw,walk:foot.walk||0,defeated:!!foot.defeated,striking:!!foot.strike&&performance.now()-foot.strike<500}:null,crashed:!!ctrl.crashed,vehicle:ctrl.vehicle??-1,jump:ctrl.jump||0,snack:ctrl.snack||0,weapon:ctrl.weapon||0,fuel:land.bike.fuel,condition:land.bike.condition,x:p.x,z:p.z,yaw:yaw+PI,step:walk,pitch,walk:panel.open?0:ctrl.walk,altitude:alt,bank:ctrl.bank,slope:ctrl.slope,riding:ctrl.riding,
    spin:land.bike.spin,outside:ctrl.outside,since:ctrl.since,action:ctrl.action,cat:cat.sample}
  }
  function snapshot(state,queue,first,seconds){
@@ -223,19 +224,16 @@ function run(model,lightData){
   }
   let age=now-(ctrl.actor.strike??-10);
   if(ctrl.weapon&&ctrl.actor.hidden&&!ctrl.riding&&!ctrl.action){
-   const rifle=ctrl.weapon===2,scale=Math.min(innerWidth/1050,innerHeight/700);
-   ink.save();ink.translate(innerWidth*.5,innerHeight*.5);
-   ink.scale(scale,scale);
-   ink.translate(0,age>=0&&age<.18?-24*Math.sin(age/.18*PI):0);
-   const polygon=(color,coords)=>{ink.fillStyle=color;ink.beginPath();for(const [x,y] of coords)ink.lineTo(x,y);ink.closePath();ink.fill()};
-   const x=rifle?66:119,y=rifle?64:119;
-   polygon('#141422',[[x-9,y],[x+12,y-4],[300,272],[275,400],[209,324]]);
-   polygon('#414959',[[x-12,y],[x+10,y-6],[296,232],[232,248]]);
-   polygon('#212333',[[x-12,y],[232,248],[218,303],[x-11,y+23]]);
-   polygon('#555d69',[[232,248],[296,232],[298,287],[218,303]]);
-   polygon('#'+ctrl.actor.skin,[[165,254],[195,235],[235,265],[263,346],[299,302],[410,450],[302,454],[165,299]]);
-   if(rifle){polygon('#a2603d',[[91,128],[162,199],[143,231],[82,157]]);polygon('#242831',[[125,111],[165,98],[209,136],[160,152]])}
-   if(age>=0&&age<.13){ink.translate(x,y);polygon('#ffcf65',[[0,0],[-82,-37],[-42,-34],[-49,-82],[-18,-27],[9,-47],[7,-4]])}
+   ink.save();
+   // The weapon itself is part of the scene. Only the flash is drawn here.
+   const tip=age>=0&&age<.09&&land.vault.flash();
+   if(tip){
+    test.copy(tip).project(cam);
+    const x=(test.x+1)*innerWidth/2,y=(1-test.y)*innerHeight/2,r=min(innerWidth,innerHeight)*(ctrl.weapon===2?.15:.12)*(1-age/.09*.5);
+    const glow=ink.createRadialGradient(x,y,0,x,y,r);
+    glow.addColorStop(0,'#fffbe6');glow.addColorStop(.16,'#ffdf8cee');glow.addColorStop(.45,'#ff9a3c66');glow.addColorStop(1,'#ff7a1a00');
+    ink.globalCompositeOperation='lighter';ink.fillStyle=glow;ink.beginPath();ink.arc(x,y,r,0,PI*2);ink.fill()
+   }
    ink.restore()
   }else if(age>=0&&age<.42&&ctrl.actor.hidden&&!ctrl.riding){
    const f=sin(PI*Math.pow(age/.42,.7)),size=min(innerHeight,innerWidth)*.0016;
@@ -1195,12 +1193,47 @@ function run(model,lightData){
   }
   d.stock.forEach((n,i)=>{if(n)row(bank.products[i].name,'× '+n)});
   if(d.guns)row('Unarmed · '+d.ammo+' rounds stored','Fists  0',()=>{ctrl.weapon=0;panel.close()});
-  for(let i=1;i<=2;i++)if(d.guns&i)row(valleyRules.guns[i-1].name,'Equip  '+i,()=>{ctrl.weapon=i;panel.close()});
+  for(let i=1;i<=2;i++)if(d.guns&i)row(valleyRules.guns[i-1].name,'Equip  '+i,()=>{ctrl.weapon=i;network.nudge();panel.close()});
+  if(d.finishes.some((v,i)=>v>1&&d.guns&i+1))row('Weapon skins','Change  ›',()=>skins());
   if(!ctrl.passenger&&(ctrl.riding||meters(nearestBike().x,nearestBike().z)<2.3))row('Fuel & repairs','Service  ›',()=>service(ctrl.riding?land.bike:nearestBike()));
   if(network.playing){
    row('Save world','Save',()=>{panel.close();network.save()});
    for(const [id,q] of ctrl.peers)if(meters(q.x,q.z)<4)row('Give to '+life.actors[id].name,'Choose  ›',()=>gifts(id))
   }else row('Save world on this device','Save',()=>{panel.close();saveSolo()})
+ }
+ // Skins you own, from the backpack; every skin when standing with the monk.
+ function skins(id=0,free=false){
+  const d=bank.data;
+  if(!id){
+   const row=menu('Weapon skins','Friends see the skin you choose.');
+   for(let i=1;i<=2;i++)if(d.guns&i)row(valleyRules.guns[i-1].name,valleyRules.skins[d.skins[i-1]][0]+'  ›',()=>skins(i));
+   return row('Back to backpack','‹',backpack)
+  }
+  const row=menu(valleyRules.guns[id-1].name+' skins',free?'All free. Skins you take stay in your backpack.':'Skins from the storeroom.');
+  valleyRules.skins.forEach(([name,colour],n)=>{
+   const owned=d.finishes[id-1]>>n&1;if(!owned&&!free)return;
+   row(name,d.skins[id-1]===n?'Applied':owned?'Apply':'Take free',()=>{
+    if(free&&!atKeeper()||!bank.skin(id,n,free))return;
+    ctrl.weapon=id;market.sync();network.persist();network.nudge();tone(520,.12,.04,780);skins(id,free)
+   });
+   $('kitRows').lastChild.style.borderLeft='7px solid #'+colour.toString(16).padStart(6,'0')
+  });
+  row('Back','‹',free?storeroom:()=>skins())
+ }
+ const atKeeper=()=>ctrl.outside&&!ctrl.riding&&!land.vault.monk.dead&&roadwork.distance(p,land.vault.keeper)<2.7&&land.vault.inside(p.x,p.z);
+ function storeroom(){
+  if(!atKeeper())return;
+  const d=bank.data,row=menu('Temple storeroom','Loku Hamuduruwo  /  Everything here is free.');
+  valleyRules.guns.forEach((gun,i)=>{
+   const id=i+1,owned=d.guns&id;
+   row(gun.name,owned?ctrl.weapon===id?'In hand':'Equip  '+id:'Take free',()=>{
+    if(!atKeeper())return;
+    if(!owned)bank.donate(id);
+    ctrl.weapon=id;market.sync();network.persist();network.nudge();tone(392,.16,.05,588);storeroom()
+   });
+   if(owned)row(gun.name+' skins',valleyRules.skins[d.skins[i]][0]+'  ›',()=>skins(id,true))
+  });
+  row('Ammunition · '+d.ammo+' rounds',d.ammo<120?'Fill up free':'Full',d.ammo<120?()=>{if(!atKeeper())return;bank.donate(0);market.sync();network.persist();tone(300,.1,.04,420);storeroom()}:null)
  }
  function gifts(id){
   const d=bank.data,row=menu('Give to '+life.actors[id].name,'Send an item or money to a nearby friend.');
@@ -1350,6 +1383,11 @@ function run(model,lightData){
   }
  }
  function special(){
+  if(!ctrl.riding&&land.vault.closed&&land.vault.atDoor(p.x,p.z)&&(land.vault.inside(p.x,p.z)||Math.cos(yaw)<-.35))
+   return {label:land.vault.inside(p.x,p.z)?'Slide the panel open':'Loose panel · Push',run:()=>{land.vault.push();tone(92,.7,.06,58,'triangle')}};
+  if(atKeeper())return {label:'Loku Hamuduruwo · Free weapons & skins',run:()=>{
+   land.vault.monk.talk(t,minOfDay);townLine={actor:land.vault.monk,text:'නොමිලේ. අරගෙන යන්න.',strength:1,until:t+3.65};storeroom()
+  }};
   if(roadwork.distance(p,valleyRules.dealer)<2.8)return {label:'Valley Motors · Buy vehicles',run:sales};
   const c=campus();
   if(c){
@@ -1680,8 +1718,8 @@ function run(model,lightData){
  function render(now,moving){
   for(const a of life.actors)if(a!==ctrl.actor)a.outfit=ctrl.peers.get(a.id)?.outfit||0;
   market.update();land.clock=minOfDay;land.elapsed=t;
-  land.update(t,ctrl.actor,cam,minOfDay,day,ctrl);
-  land.indoors=!!campus();land.rain=weather;ambience.tick(land,p,ctrl,weather,day,yaw);
+  ctrl.finish=finish();land.update(t,ctrl.actor,cam,minOfDay,day,ctrl);
+  land.indoors=!!campus()||land.vault.inside(p.x,p.z);land.rain=weather;ambience.tick(land,p,ctrl,weather,day,yaw);
   engine.draw(moving,t,day,warm);effects();climate();impactEffects();combatEffects();dialogue();bearing();
   if(ctrl.outside){
    updateRoom();roadHint();

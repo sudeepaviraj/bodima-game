@@ -333,7 +333,7 @@ function renderWorld(T,canvas,terrain,renderer,view,house){
    mat=effects.material(b,paper,{sun,gold,haze});
    if(!paper||b.paving)shared[key]=mat
   }
-  const m=b.mesh=new T.Mesh(geo,mat);m.matrixAutoUpdate=false;m.userData.noShadow=!!(b.shadow||b.sky||b.glow||b.texture&&!b.house);m.userData.radius=b.sphere?.radius||0;m.userData.moving=!!b.dynamic;scene.add(m)
+  const m=b.mesh=new T.Mesh(geo,mat);m.matrixAutoUpdate=false;m.userData.noShadow=!!(b.shadow||b.close||b.sky||b.glow||b.texture&&!b.house);m.userData.radius=b.sphere?.radius||0;m.userData.moving=!!b.dynamic;scene.add(m)
  }
  const soft=renderer?null:software(canvas,list);
  const houseCentre=new T.Vector3(0,1.5,8);let w=0,h=0;

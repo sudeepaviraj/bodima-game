@@ -315,6 +315,9 @@ ${shineCode}
   float ndl=max(dot(n,sunBeam),0.),lit=dot(plane,sunBeam)>-.05||dot(vFacet,vFacet)>.2?1.:0.;
   float shade=ndl>0.&&sunLight.x+sunLight.z>.001?tapShadow(point,plane)*lit:0.;
   vec3 fill=mix(ground,zenith*.5+horizon*.62,n.y*.5+.5)*1.3*ao;
+  // The windowless temple storeroom keeps its lamps on all day.
+  bool store=point.x>45.48&&point.x<52.12&&point.z>2.84&&point.z<6.52&&point.y<2.85;
+  if(store)fill*=.25;
   vec3 direct=sunLight*shade;
   c=matte*(direct*ndl+fill);
   if(k==${MAT.skin})c+=matte*direct*vec3(.22,.07,.04)*(1.-ndl);
@@ -326,7 +329,13 @@ ${shineCode}
   c+=around*envGain(f0,rough,nv)*open*ao*(rough<.3?1.:.7);
   // Stored lamp pools carry the evening light beyond the closest lamps.
   c+=mix(vec3(1.),albedo/max(lin(vDay),vec3(.02)),.7)*lin(vNight)${textured?'*lin(texture2D(tex,st).rgb)':''}*eveningLamps*.62;
-  if(eveningLamps>.01)for(int i=0;i<6;i++){
+  if(store){
+   for(int i=0;i<2;i++){
+    vec3 L=vec3(i==0?47.3:50.3,2.2,4.6)-point;float d2=dot(L,L);L=normalize(L);
+    vec3 e=vec3(1.,.74,.46)*2.9/(1.+d2*.42);
+    c+=e*(matte*(.34+.66*max(dot(n,L),0.))*ao+min(gloss(n,sight,L,f0,max(rough,.16)),vec3(3.)));
+   }
+  }else if(eveningLamps>.01)for(int i=0;i<6;i++){
    vec3 L=localLight[i]-point;float d2=dot(L,L);
    if(d2>260.)continue;
    L=normalize(L);

@@ -779,20 +779,14 @@ function valley(T){
  }
  const extras=(typeof module!=='undefined'?require('./town.js'):townLife)({facade,sheet,aside,loft,as,MAT,leaf,can,plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile,roof,block,shade,tree,shrub,palm,road,blocks,trunks,surface,floorY,stores,animations,frame,bike,fleet,rr,rand,pick,tint,art:typeof artwork==='function'?artwork:null,beginBuilding,endBuilding});
  (typeof module!=='undefined'?require('./street-art.js'):streetArt)({plan,make,tile,box,face,ball,rod,roof,label,rr,pick,rand,block,tree,palm,shrub,floorY,road,tint,shops:extras.data.shops,lamps:extras.data.lamps,animations});
- // West road equipment counter. The display uses the carried prop designs.
- function equipment(type,x,y,z,dir=1){
+ // A snack in the hand.
+ function snack(x,y,z,dir=1){
   const B=(c,a,b,d,w,h,l)=>box(c,x+a,y+b,z+dir*d,w,h,l);
-  if(type===2){
-   B(0xe5a64d,0,.055,0,.15,.08,.135);B(0x9f412c,0,.067,0,.157,.022,.141);
-   B(0x72ad42,0,.082,0,.16,.011,.142);return
-  }
-  const long=type===1,trim=long?0x36bcb5:0xef9846;
-  B(0x242735,0,.026,.015,.081,.174,.088);B(0x313849,0,.12,.13,.094,.093,long?.54:.29);
-  B(0x141728,0,.106,long?.469:.25,.057,.059,long?.23:.086);
-  B(trim,0,.148,.114,.1,.033,long?.39:.27);B(0x202435,0,.179,.009,.043,.033,.032);
-  if(long){B(0x44495c,0,.017,.171,.075,.166,.098);B(0x202530,0,.11,-.258,.091,.126,.27);B(0x161e29,0,.207,.09,.086,.082,.177)}
+  B(0xe5a64d,0,.055,0,.15,.08,.135);B(0x9f412c,0,.067,0,.157,.022,.141);
+  B(0x72ad42,0,.082,0,.16,.011,.142)
  }
- const held=Array.from({length:9},()=>[0,1,2].map(i=>{const obj=make(true);equipment(i,0,0,0);obj.omit=true;return obj}));
+ const vault=(typeof module!=='undefined'?require('./armoury.js'):valleyArmoury)({T,MAT,rules,list,make,tile,box,rod,ball,face,roof,label,block,blocks,as,aside,bulb:(...a)=>{const old=q;extras.data.lamps.push(a.slice(0,3));make(false,false,60);q.glow=true;ball(0xffedac,...a,a[3]*1.24,a[3],10,6,0);q=old},person:extras.person,crowd:extras.data.crowd});
+ const held=Array.from({length:9},()=>[0,1,2].map(i=>{if(i<2)return vault.carried(i);const obj=make(true);snack(0,0,0);obj.omit=true;return obj}));
  const dealer=rules.dealer;
  {
   const {x,z}=dealer,y=surface(x,z);tile(x,z);
@@ -867,6 +861,7 @@ function valley(T){
    for(const [i,wheel] of [w1,w2].entries())wheel.matrix.copy(shell.matrix).multiply(new M().makeTranslation(0,.337,i?.75:-.703)).multiply(new M().makeRotationX(spin));
    shadow.matrix.makeRotationY(yaw).multiply(new M().makeRotationX(angle)).scale(new V(.81,1,1.81)).setPosition(x,y+.042,z)
   }
+  vault.update(t,actor,camera,control);
   for(let i=0;i<9;i++){
    const actor=control.buyers?.[i],c=i===control.actor?.id?control:control.peers?.get(i);
    for(let j=0;j<3;j++){
@@ -874,6 +869,7 @@ function valley(T){
     prop.omit=!actor||actor.hidden||!c||c.riding||c.action||(c.snack>t?j!==2:j===2||c.weapon!==j+1);
     if(!prop.omit){
      let point=actor.sides[0].hand.getWorldPosition(new V());
+     if(j<2)vault.dress(prop,c===control?c.finish||0:rules.skins[c.finish]?c.finish:0);
      prop.matrix.makeRotationFromEuler(new T.Euler(j===2?0:-c.pitch,c.yaw,0,'YXZ')).setPosition(point)
     }
    }
@@ -939,7 +935,7 @@ function valley(T){
   for(let cx=floor((x-r)/collisionCell);cx<=floor((x+r)/collisionCell);cx++)for(let cz=floor((z-r)/collisionCell);cz<=floor((z+r)/collisionCell);cz++){
   const cell=collisionGrid.get(cx+','+cz);if(!cell)continue;
   for(let entry of cell.blocks){
-   if(entry.building&&entry.building.collapsedAt!==null)continue;
+   if(entry.open||entry.building&&entry.building.collapsedAt!==null)continue;
    const [l,a,h,b,H]=entry;
    if(x<l-r||x>h+r||z<a-r||z>b+r||cam&&oldY>H+surface(x,z)+.19)continue;
    if(hypot(x-min(h,max(l,x)),z-min(b,max(a,z)))<r)return false
@@ -949,6 +945,7 @@ function valley(T){
   return true
  }
  function district(x,z,level){
+  if(vault.inside(x,z))return 'Temple · Storeroom';
   if(abs(x-49.62)<6.5&&z> -11.65&&z<5)return 'Temple · Shrine hall';
   if(abs(x-51.5)<5.84&&z< -11.65&&z> -26.5)return 'Temple · Stupa';
   if(hypot(x-2368,z+98)<11)return 'Palm City Hospital';
@@ -1028,12 +1025,12 @@ function valley(T){
  // Keep loose grass off roads, buildings, paving and the water's edge.
  const plazas=[[5,338,36],[0,-342,38],[352,-12,37],[-345,-12,37]];
  function turf(x,z){
-  if(x>2325||max(abs(x)*(x<0?1:0),abs(z))>414||roofed(x,z)||abs(x)<3.4&&z>-8.6&&z<21.6||plan.reserve(x,z)||bay.bay(x,z)||river(x,z)<13||road(x,z,.62)||plazas.some(a=>hypot(x-a[0],z-a[1])<a[2]))return null;
+  if(x>2325||max(abs(x)*(x<0?1:0),abs(z))>414||roofed(x,z)||vault.inside(x,z)||abs(x)<3.4&&z>-8.6&&z<21.6||plan.reserve(x,z)||bay.bay(x,z)||river(x,z)<13||road(x,z,.62)||plazas.some(a=>hypot(x-a[0],z-a[1])<a[2]))return null;
   const y=floorY(x,z),c=gColor(x,z,y);
   if((c>>8&255)-(c>>16)<6||collisionGrid.get(floor(x/collisionCell)+','+floor(z/collisionCell))?.blocks.some(b=>x>b[0]-.12&&x<b[2]+.12&&z>b[1]-.12&&z<b[3]+.12))return null;
   return y
  }
- return {greenery,turf,remoteModels,dogs,dealer,fleet,plan,outsideBounds,bay,list,sky,bike,can,tilt,update,surfaceAt,road,district,east,west,stores,routes,land,destructibleBuildings,...extras.data}
+ return {vault,greenery,turf,remoteModels,dogs,dealer,fleet,plan,outsideBounds,bay,list,sky,bike,can,tilt,update,surfaceAt,road,district,east,west,stores,routes,land,destructibleBuildings,...extras.data}
 }
 if(typeof module!=='undefined')module.exports=valley;
 

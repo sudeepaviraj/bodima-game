@@ -10,7 +10,7 @@ function makeWallet(storage,spots){
  const key='boarding-after-hours.wallet.v1.';
  const profiles=new Map();
  let player=null,account=null,local=!!storage;
- const fresh=()=>({mapVersion:11,owned:[],warned:false,outfit:0,previous:{},guns:0,ammo:0,cash:5000,fare:500,hunger:100,stock:[0,0,0],deals:0,sold:0,margin:0,rep:0,upgrades:0,orders:{},log:[],items:{},parcel:-1,parcelPerson:null,goal:null,visited:[],bonus:false});
+ const fresh=()=>({mapVersion:11,owned:[],warned:false,outfit:0,previous:{},guns:0,ammo:0,skins:[0,0],finishes:[1,1],cash:5000,fare:500,hunger:100,stock:[0,0,0],deals:0,sold:0,margin:0,rep:0,upgrades:0,orders:{},log:[],items:{},parcel:-1,parcelPerson:null,goal:null,visited:[],bonus:false});
  const int=(x,n=0)=>Number.isSafeInteger(x)&&x>=0?x:n;
  function load(id){
   let d=fresh();
@@ -22,6 +22,9 @@ function makeWallet(storage,spots){
    if(Number.isSafeInteger(u.cash))d.cash=u.cash;d.fare=int(u.fare,500);d.hunger=Number.isFinite(u.hunger)?Math.max(0,Math.min(100,u.hunger)):100;
    d.owned=Array.isArray(u.owned)?[...new Set(u.owned.filter(v=>Number.isInteger(v)&&rules.prices[v]))]:[];
    d.warned=u.warned===true;
+   // Finish 0 always belongs to you. Never wear one that is not owned.
+   d.finishes=d.finishes.map((v,i)=>(int(u.finishes?.[i])&(1<<rules.skins.length)-1)|1);
+   d.skins=d.skins.map((v,i)=>d.finishes[i]>>int(u.skins?.[i])&1?int(u.skins?.[i]):0);
    d.outfit=rules.outfits[int(u.outfit)]?int(u.outfit):0;
    for(let i=0;i<60;i++)if(Number.isInteger(u.previous?.[i]))d.previous[i]=u.previous[i];
    d.upgrades=Math.min(2,d.upgrades);
@@ -121,6 +124,16 @@ function makeWallet(storage,spots){
   if(gun)account.guns|=id;account.ammo+=gun?24:16;
   add(gun?.name||'16 rounds',-cost);save();return true
  }
+ // The storeroom gives everything away. Ammunition is topped up, not piled up.
+ function donate(id){
+  if(id&&!rules.guns[id-1])return false;
+  if(id)account.guns|=id;
+  account.ammo=Math.max(account.ammo,id?60:120);save();return true
+ }
+ function skin(id,n,take=false){
+  if(!rules.guns[id-1]||!rules.skins[n]||!take&&!(account.finishes[id-1]>>n&1))return false;
+  account.finishes[id-1]|=1<<n;account.skins[id-1]=n;save();return true
+ }
  function fire(id){
   if(!rules.guns[id-1]||!(account.guns&id)||account.ammo<=0)return false;
   account.ammo--;save();return true
@@ -135,7 +148,7 @@ function makeWallet(storage,spots){
   const safe=makeWallet({getItem:()=>JSON.stringify(a)},spots).select('safe');
   Object.assign(account,safe);save()
  }
- return {restore,charge(name,n){add(name,n);save()},eat,acquire,fire,select,save,track,products,ranks,level,size,count,buy,sell,tick,upgrade,request,shop,courier,get data(){return account},get local(){return local}}
+ return {restore,charge(name,n){add(name,n);save()},eat,acquire,donate,skin,fire,select,save,track,products,ranks,level,size,count,buy,sell,tick,upgrade,request,shop,courier,get data(){return account},get local(){return local}}
 }
 
 // Build a road graph from the same curves that the tyres use.

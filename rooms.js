@@ -85,7 +85,7 @@ function valleyRooms({$,life,ctrl,choose,page,openPanel,show,takeOver,spawn,pose
     if(!first)show(actors[s.slot].name+' joined');changed=true
    }else if(s.seen!==prev.seen){
     prev.pid=q.pid;prev.seen=s.seen;
-    if(stamp-prev.fast<390){for(const k of ['vehicle','passenger','seat','outfit','action','pursuit','policeFoot','crashed','riding','outside','cat','since','snack','weapon'])prev.sample[k]=q[k];continue}
+    if(stamp-prev.fast<390){for(const k of ['vehicle','passenger','seat','outfit','action','pursuit','policeFoot','crashed','riding','outside','cat','since','snack','weapon','finish'])prev.sample[k]=q[k];continue}
     const age=Math.max(.04,(s.seen-prev.sample.received)/1000||.1),prevQ=prev.sample;
     const vx=(q.x-prevQ.x)/age,vz=(q.z-prevQ.z)/age;
     if(!q.action&&Math.hypot(vx,vz)<(q.riding?25:7)){q.vx=vx;q.vz=vz}
@@ -114,7 +114,7 @@ function valleyRooms({$,life,ctrl,choose,page,openPanel,show,takeOver,spawn,pose
     const v=key==='x'?q.vx:key==='z'?q.vz:0;
     c[key]+=(q[key]+(v&&(!c.fast||now-c.fast>=390)?v*Math.min(.13,(now-c.at)/1000):0)-c[key])*u
    }
-   for(const key of ['outside','pursuit','policeFoot','crashed','riding','passenger','seat','outfit','vehicle','weapon','snack','action','since','cat'])c[key]=q[key];
+   for(const key of ['outside','pursuit','policeFoot','crashed','riding','passenger','seat','outfit','vehicle','weapon','finish','snack','action','since','cat'])c[key]=q[key];
    c.step=q.step+Math.min(410,now-c.at)*.009*c.walk;
    if(now-c.at>1300)c.walk=0
   }

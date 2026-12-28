@@ -19,6 +19,8 @@ const valleyRules={
  stops:[['Boarding',6.5,-5],['Temple',51,-12],['Lake Gardens',0,-342],['Lantern Market',5,338],['Campus',-181,-217],['Palm Fair',352,-12],['Firefly Bay',330,234],['Palm City',2350,-42],['Hill Temple',-345,-12]].map(([name,x,z],id)=>({name,x,z,id})),
  outfits:[['Original'],['Ocean blue',0x228ad2,0x1b2841],['Cinnamon',0xc54630,0x403838],['Lagoon',0x17977d,0xebe0bb],['Midnight',0x25213b,0x6e788e],['Saffron',0xf3aa2a,0x3b3558]],
  guns:[{name:'Comet pistol',cost:35000,damage:4,range:29,delay:.38},{name:'Solar rifle',cost:55000,damage:4,range:55,delay:.18}],
+ // Weapon finishes. The drawings are in armoury.js, in the same order.
+ skins:[['Factory',0x3a3f49],['Gold leaf',0xeab94e],['Batik',0x27468c],['Three-wheeler',0x1d8c4c],['Cinnamon wood',0xa65a2a],['Monsoon camo',0x546a45],['Blue sapphire',0x2f7be0],['Raksha flame',0xd83a24]],
  food:item=>/^(Kottu|Mangoes|Ice cream|Jaggery|Popcorn|Bananas|Biscuits|Milk tea|Egg roti|Milk)$/.test(item),
  respawn:30000
 };

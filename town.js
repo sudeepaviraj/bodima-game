@@ -300,7 +300,7 @@ const bearded=!monk&&!woman&&(variant%3===0||vendor==='supplier'),curls=variant=
   let last=-1,lost=0,wait=0,heading,sideX=0,sideZ=0,words=0;
   npc.talk=(time,clock)=>{
    wait=time+3.65;
-   if(monk)return [npc.line,'The shrine hall is open. You’re welcome to sit quietly.','We light the lamps at sunset.'][words++%3];
+   if(monk)return [npc.line,'The shrine hall is open. You’re welcome to sit quietly.','We light the lamps at sunset.','Loku Hamuduruwo looks after the storeroom. Nobody else goes behind the panels.'][words++%4];
    const area=npc.x>2300?['You can get back to Palm Valley on the east road.','I’m grabbing lunch before the matinee.']:
     abs(npc.x+181)<40&&abs(npc.z+217)<40?['My lecture starts in ten minutes.','Both campuses have a directory by the gate.']:
     abs(npc.z-338)<25?['I’m taking jaggery home for my mum.','The flower stall is at the end of this row.']:
@@ -797,6 +797,6 @@ const bearded=!monk&&!woman&&(variant%3===0||vendor==='supplier'),curls=variant=
   bags[0].omit=!buyer;
   if(buyer){let p=buyer.pose;bags[0].matrix.makeRotationY(p.yaw).setPosition(p.x+.344*cos(p.yaw),.846+(p.altitude||0),p.z-.344*sin(p.yaw))}
  }
- return {data:{threeWheelers,cars,fares,trafficVehicles,shops,crowd,lamps,city,gear},update}
+ return {person,data:{threeWheelers,cars,fares,trafficVehicles,shops,crowd,lamps,city,gear},update}
 }
 if(typeof module!=='undefined')module.exports=townLife;
