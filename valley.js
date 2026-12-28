@@ -724,7 +724,7 @@ function valley(T){
  const fleet=rules.bikes.map(([name,x,z,yaw,color],num)=>({name,x,z,yaw,color,num,kind:rules.kind(num),lights:false,passengers:[],fares:0,fuel:100,condition:100,driver:null,passenger:null,spin:0,lean:0,speed:0}));
  const bike=fleet[0];
  const metal=0xbcc5c8,rubber=0x282839,red=0xe33829,brass=0xffb637;
- const frame=make(true);q.gloss=true;
+ const frame=make(true);q.gloss=q.swap=true;q.look='bike';
  const axial=(color,x,y,z,r,length,N=16)=>rod(color,[x-length/2,y,z],[x+length/2,y,z],r,r,N);
  for(let s of [-1,1]){
   rod(iron,[s*.134,.351,-.687],[s*.123,.43,.02],.036);
@@ -765,7 +765,7 @@ function valley(T){
  }
  const wheels=[];
  for(let z of [-.703,.75]){
-  wheels.push(make(true));q.gloss=true;axial(rubber,0,0,0,.334,.137,26);axial(metal,0,0,0,.247,.142,25);
+  wheels.push(make(true));q.gloss=q.swap=true;axial(rubber,0,0,0,.334,.137,26);axial(metal,0,0,0,.247,.142,25);
   axial(0x3f4050,0,0,0,.217,.15,22);axial(0xadb4b9,0,0,0,.082,.174,12);
   for(let s of [-1,1])for(let j=0;j<9;j++){
    rod(0x84848d,[s*.076,0,0],[s*.076,.226*cos(j*tau/9),.226*sin(j*tau/9)],.013,.015,4,false)
@@ -845,6 +845,7 @@ function valley(T){
    v.renderX=x;v.renderZ=z;v.renderYaw=yaw;
    if(v.kind!=='bike'){
     shell.omit=w1.omit=w2.omit=shadow.omit=true;
+    (v.kind==='car'?extras.data.cars[v.num-16]:extras.data.threeWheelers[v.num-8]).body.lit=v.lights;
     if(v.kind==='car')extras.data.cars[v.num-16](true,x,z,yaw+PI);
     else{
      extras.data.threeWheelers[v.num-8](true,x,z,yaw+PI);
@@ -855,6 +856,7 @@ function valley(T){
     }
     continue
    }
+   shell.spin=spin;shell.lit=v.lights;
    shell.matrix.makeRotationFromEuler(new T.Euler(angle,yaw+PI,lean,'YXZ')).setPosition(x,y+.007,z);
    for(const [i,wheel] of [w1,w2].entries())wheel.matrix.copy(shell.matrix).multiply(new M().makeTranslation(0,.337,i?.75:-.703)).multiply(new M().makeRotationX(spin));
    shadow.matrix.makeRotationY(yaw).multiply(new M().makeRotationX(angle)).scale(new V(.81,1,1.81)).setPosition(x,y+.042,z)
@@ -980,10 +982,10 @@ function valley(T){
  const beacon=make(true);
  box(0x172e5a,0,.96,-.55,.62,.34,.35);box(0xf2eee0,0,1.06,-.55,.65,.08,.38);
  for(const s of [-1,1])ball(s>0?0x288bff:0xff4433,s*.23,1.2,-.55,.073);
- beacon.omit=true;
+ beacon.omit=true;beacon.shift=[0,-.16,.06];
  const vehicleLights=fleet.map(v=>{
   const lamp=make(true);lamp.omit=true;
-  lamp.glow=true;
+  lamp.glow=lamp.swap=true;
   if(v.kind!=='bike')for(const side of [-1,1])ball(0xffed9a,side*(v.kind==='car'?.63:.45),.77,v.kind==='car'?2.1:1.29,.18,.1,.063);
   else ball(0xffed9a,0,.91,.94,.16,.16,.08);
   return lamp
@@ -997,6 +999,7 @@ function valley(T){
  const originalPaint=frame.colors;
  const vehicles=fleet.map((v,i)=>{
   const out=[frame,...wheels,shadows[0]].map(b=>i?clonePart(b):b);
+  out[0].tint=v.color;
   const paint=out[0].colors=originalPaint.slice();
   for(let k=0;k<paint.length;k+=3){
    let light=paint[k]/227;

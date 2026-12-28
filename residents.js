@@ -78,7 +78,7 @@ function residents({T,group,shape,ell,cyl,tor,line,rod,rig,skinTint}){
   const {skin,on}=faces.sculpt(a);
   grid(f,sk,84,92,(u,t)=>skin(...faces.column(u,t)),2,true);
   // The visible part of the neck turns with the head.
-  cyl(neck,sk,0,.012,-.014,.051,.15,.058,2,20);
+  cyl(neck,sk,0,-.008,-.014,.052,.19,.057,2,24);
   for(let s of [-1,1]){
    const ear=group(f,s*.202,-.031,-.004,s*.55);
    ell(ear,sk,0,0,0,.041,.066,.028,2,14,9).rotation.z=-s*.27;

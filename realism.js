@@ -55,6 +55,20 @@ function valleyRealism(T,renderer,world,view,land){
    }
    return edge<.49?mix(lit,wide,smoothstep(.42,.49,edge)):wide;
   }`;
+ const shineCode=`
+  // Reflection strength for a rough dielectric or metal (Karis approximation).
+  vec3 envGain(vec3 f0,float rough,float nv){
+   vec4 r=rough*vec4(-1.,-.0275,-.572,.022)+vec4(1.,.0425,1.04,-.04);
+   float a=min(r.x*r.x,exp2(-9.28*nv))*r.x+r.y;
+   vec2 ab=vec2(-1.04,1.04)*a+r.zw;
+   return f0*ab.x+ab.y;
+  }
+  vec3 gloss(vec3 n,vec3 v,vec3 l,vec3 f0,float rough){
+   vec3 h=normalize(v+l);
+   float a=rough*rough,a2=a*a,nh=max(dot(n,h),0.),nl=max(dot(n,l),0.),nv=max(dot(n,v),.001);
+   float d=nh*nh*(a2-1.)+1.,k=a*.5;
+   return (f0+(1.-f0)*pow(1.-max(dot(v,h),0.),5.))*(a2/(d*d))*nl/((nl*(1.-k)+k)*(nv*(1.-k)+k)*4.);
+  }`;
  const vertexHead=`
   attribute vec3 facet;attribute float kind;attribute vec3 pigment;
   varying vec3 vDay,vNight,vFacet,vLocal,vLocalFacet;varying float vKind;`;
@@ -70,19 +84,7 @@ function valleyRealism(T,renderer,world,view,land){
   ${atmosphere}${shadowCode}
   vec3 lin(vec3 c){return pow(max(c,vec3(0.)),vec3(2.2));}
   float fbm(vec2 p){return noise(p)*.5+noise(p*2.03+7.)*.27+noise(p*4.1+3.)*.15+noise(p*8.3)*.08;}
-  // Reflection strength for a rough dielectric or metal (Karis approximation).
-  vec3 envGain(vec3 f0,float rough,float nv){
-   vec4 r=rough*vec4(-1.,-.0275,-.572,.022)+vec4(1.,.0425,1.04,-.04);
-   float a=min(r.x*r.x,exp2(-9.28*nv))*r.x+r.y;
-   vec2 ab=vec2(-1.04,1.04)*a+r.zw;
-   return f0*ab.x+ab.y;
-  }
-  vec3 gloss(vec3 n,vec3 v,vec3 l,vec3 f0,float rough){
-   vec3 h=normalize(v+l);
-   float a=rough*rough,a2=a*a,nh=max(dot(n,h),0.),nl=max(dot(n,l),0.),nv=max(dot(n,v),.001);
-   float d=nh*nh*(a2-1.)+1.,k=a*.5;
-   return (f0+(1.-f0)*pow(1.-max(dot(v,h),0.),5.))*(a2/(d*d))*nl/((nl*(1.-k)+k)*(nv*(1.-k)+k)*4.);
-  }
+${shineCode}
   // Light glances off hair in a band across the strands.
   float sheen(vec3 n,vec3 v,vec3 l,float strand){
    vec3 t=normalize(vec3(0.,1.,0.)-n*n.y+vec3(.001));t=normalize(t+n*(strand-.5)*.55);
@@ -443,29 +445,146 @@ function valleyRealism(T,renderer,world,view,land){
   }
  });
  // ---- Photographed surfaces ----
+ const picture=async name=>{const img=new Image();img.src=name+'.jpg?v=3';await img.decode();return img},rest=()=>new Promise(done=>setTimeout(done,12));
+ const small=()=>navigator.maxTouchPoints>1&&min(screen.width,screen.height)<900||(navigator.deviceMemory||8)<=4;
+ // Cut a sheet of square pictures into texture layers. An optional second
+ // sheet supplies the alpha channel.
+ async function stack(sheet,across,cell,count,N,format,alpha){
+  const gl=renderer.getContext(),levels=Math.log2(N)+1,handle=gl.createTexture(),bind=()=>gl.bindTexture(gl.TEXTURE_2D_ARRAY,handle);
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=N;const pen=canvas.getContext('2d',{willReadFrequently:true});
+  const cut=(from,i,size)=>{pen.drawImage(from,i%across*size,floor(i/across)*size,size,size,0,0,N,N);return pen.getImageData(0,0,N,N).data};
+  bind();gl.texStorage3D(gl.TEXTURE_2D_ARRAY,levels,format,N,N,count);renderer.resetState();
+  for(let i=0;i<count;i++){
+   const pixels=new Uint8Array(cut(sheet,i,cell));
+   if(alpha){const mask=cut(alpha,i,alpha.naturalWidth/across);for(let k=3;k<pixels.length;k+=4)pixels[k]=mask[k-3]}
+   bind();gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);
+   gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,i,N,N,1,gl.RGBA,gl.UNSIGNED_BYTE,pixels);renderer.resetState();
+   await rest()
+  }
+  bind();gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+  for(const [k,v] of [['WRAP_S','REPEAT'],['WRAP_T','REPEAT'],['MIN_FILTER','LINEAR_MIPMAP_LINEAR'],['MAG_FILTER','LINEAR']])gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl['TEXTURE_'+k],gl[v]);
+  const sharp=gl.getExtension('EXT_texture_filter_anisotropic');if(sharp)gl.texParameterf(gl.TEXTURE_2D_ARRAY,sharp.TEXTURE_MAX_ANISOTROPY_EXT,min(8,renderer.capabilities.getMaxAnisotropy()));
+  renderer.resetState();
+  const t=new T.DataArrayTexture(null,N,N,count),own=renderer.properties.get(t);own.__webglTexture=handle;own.__webglInit=true;return t
+ }
+ // ---- Vehicles ----
+ // Modelled vehicles replace the simple ones once loaded. Each kind is drawn
+ // in one go, with paint, wheel spin and lights set per vehicle.
+ // Models are CC BY 4.0; the authors are credited in CREDITS.md and in game.
+ const garage={ready:false,kinds:new Map(),meshes:[]},ROOM=48;
+ function rideMaterial(unit,uvs,hubs,glass){
+  const set={...uniforms,rideSheet:garage.sheet,unit:{value:unit},uvs:{value:uvs},hubs:{value:hubs},localLight:shared.localLight,rain:shared.rain};
+  const vertex=`
+   attribute vec4 pigment,make,ride;attribute float lit;
+   uniform float unit,uvs;uniform vec3 hubs[7];
+   varying vec2 st;varying vec3 vN,point,vPaint;varying vec4 vTone;varying vec4 vMake;varying float vLit,vHigh;
+   void main(){
+    vec3 p=position*unit,n=normal;vec4 made=floor(make*255.+.5);
+    int axle=int(mod(made.w,16.));
+    if(axle>0){
+     vec3 h=hubs[axle];float c=cos(ride.w),s=sin(ride.w);vec2 a=p.yz-h.xy;
+     p.yz=h.xy+vec2(c*a.x-s*a.y,s*a.x+c*a.y);n.yz=vec2(c*n.y-s*n.z,s*n.y+c*n.z);
+    }
+    vHigh=p.y;vec4 w=modelMatrix*instanceMatrix*vec4(p,1.);
+    point=w.xyz;vN=mat3(instanceMatrix)*n;st=uv*uvs;vTone=pigment;vMake=vec4(make.xy,made.z,floor(made.w/16.));vPaint=ride.rgb;vLit=lit;
+    gl_Position=projectionMatrix*viewMatrix*w;
+   }`;
+  const mat=new T.ShaderMaterial({side:T.DoubleSide,transparent:glass,depthWrite:!glass,uniforms:set,vertexShader:vertex,fragmentShader:`
+   varying vec2 st;varying vec3 vN,point,vPaint;varying vec4 vTone;varying vec4 vMake;varying float vLit,vHigh;
+   uniform highp sampler2DArray rideSheet;uniform vec3 localLight[6];uniform vec4 roomLamps[4];uniform float rain;
+   ${atmosphere}${shadowCode}${shineCode}
+   float speck(vec3 p){p=fract(p*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
+   void main(){
+    vec3 sight=cameraPosition-point;float reach=length(sight);sight/=reach;
+    vec3 plane=normalize(cross(dFdx(point),dFdy(point)));if(dot(plane,sight)<0.)plane=-plane;
+    vec3 n=dot(vN,vN)>.1?normalize(vN):plane;if(dot(n,sight)<0.)n=reflect(n,sight);if(dot(n,plane)<-.2)n=plane;
+    float rough=vMake.x,metal=vMake.y,painted=vTone.a;
+    vec3 base=pow(vTone.rgb,vec3(2.2));
+    if(painted>.5)base=vPaint*.8;
+    if(vMake.z>.5){vec4 t=texture(rideSheet,vec3(st,vMake.z-1.));base=mix(t.rgb,vPaint*min(t.r/.214,1.3)*.8,t.a);painted=t.a;rough=mix(rough+.25,rough,t.a);}
+    // Road dust collects low on the body.
+    float dust=(1.-smoothstep(.1,.75,vHigh))*.22*(1.-rain*.7);
+    base=mix(base,vec3(.19,.14,.095),dust*(.7+.3*speck(floor(point*90.))));rough=clamp(rough+dust*.8-rain*.1,.05,1.);
+    float nv=max(dot(n,sight),.001);
+    bool inside=abs(point.x)<2.75&&point.z>-3.36&&point.z<20.9&&point.y<3.25;
+    float ndl=max(dot(n,sunBeam),0.),shade=sunLight.x+sunLight.z>.001?tapShadow(point,plane):0.;
+    vec3 fill=mix(ground,zenith*.5+horizon*.62,n.y*.5+.5)*1.3;
+    if(inside)fill=horizon*.16+vec3(.03);
+    fill*=mix(.45,1.,smoothstep(.0,.55,vHigh+max(n.y,0.)*.4));
+    vec3 direct=sunLight*shade,f0=mix(vec3(.045),base,metal),matte=base*(1.-metal);
+    vec3 mirror=reflect(-sight,n),around=inside?fill*1.4:mix(skyTone(mirror),fill,rough*rough);
+    float open=mix(.3,1.,smoothstep(-.12,.3,mirror.y));
+    vec3 c=matte*(direct*ndl+fill)+direct*min(gloss(n,sight,sunBeam,f0,max(rough,.09)),vec3(8.));
+    c+=around*envGain(f0,rough,nv)*open;
+    // Lacquer over the paint gives a second, sharper reflection.
+    float coat=painted*(.04+.96*pow(1.-nv,5.))*(1.-dust*2.);
+    c=mix(c,around,clamp(coat,0.,.75)*open)+direct*painted*min(gloss(n,sight,sunBeam,vec3(.04),.07),vec3(6.));
+    if(eveningLamps>.01||inside)for(int i=0;i<6;i++){
+     vec3 L=localLight[i]-point;float d2=dot(L,L);if(d2>260.)continue;L=normalize(L);
+     c+=vec3(1.,.58,.24)*eveningLamps*5.5/(1.+d2*.55)*(matte*max(dot(n,L),0.)+min(gloss(n,sight,L,f0,max(rough,.14)),vec3(4.)));
+    }
+    if(inside)for(int i=0;i<4;i++){vec3 L=roomLamps[i].xyz-point;float d2=dot(L,L);L=normalize(L);c+=vec3(1.,.72,.42)*roomLamps[i].w/(1.+d2*.35)*(matte*(.35+max(dot(n,L),0.))+min(gloss(n,sight,L,f0,max(rough,.14)),vec3(3.)));}
+    int lamp=int(vMake.w+.5);float on=max(vLit,0.);
+    if(lamp==1)c+=vec3(1.,.91,.72)*on*5.*smoothstep(.02,.4,max(base.r,base.g));
+    if(lamp==2)c+=vec3(base.r,base.g*.35,base.b*.2)*on*3.;
+    if(lamp==3)c+=vec3(1.,.83,.55)*eveningLamps*1.6;
+    ${glass?'float a=mix(.5,.95,pow(1.-nv,3.));c=around*(.08+.9*pow(1.-nv,4.))+base*fill+direct*min(gloss(n,sight,sunBeam,vec3(.05),.05),vec3(8.));gl_FragColor=vec4(airlight(c,-sight,reach),a);':'gl_FragColor=vec4(airlight(c,-sight,reach),1.);'}
+   }`});
+  const depth=new T.ShaderMaterial({side:T.DoubleSide,uniforms:set,vertexShader:vertex,fragmentShader:'void main(){gl_FragColor=vec4(1.);}'});
+  return {mat,depth}
+ }
+ async function loadVehicles(){
+  const [file,colour,mask]=await Promise.all([fetch('vehicles.bin?v=3'),picture('vehicles-color'),picture('vehicles-mask')]);
+  if(!file.ok)throw Error('vehicle models are missing');
+  const data=await new Response(file.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),length=new DataView(data).getUint32(4,true);
+  const head=JSON.parse(new TextDecoder().decode(new Uint8Array(data,8,length))),from=8+length,[across,,cell]=head.sheet;
+  garage.sheet={value:await stack(colour,across,cell,head.layers,small()?256:512,renderer.getContext().SRGB8_ALPHA8,mask)};
+  for(const [name,m] of Object.entries(head.models)){
+   const hubs=Array.from({length:7},(_,i)=>new V(...(m.hubs[i-1]||[0,0,0]))),kind={lods:[]};
+   for(const l of m.lods){
+    const at=(Type,offset,size)=>new T.BufferAttribute(new Type(data,from+offset,l.n*size),size,true);
+    const whole=new (l.wide?Uint32Array:Uint16Array)(data,from+l.i,l.solid+l.glass);
+    const paint=new T.InstancedBufferAttribute(new Float32Array(ROOM*4),4),lit=new T.InstancedBufferAttribute(new Float32Array(ROOM),1);
+    const shared3={position:at(Int16Array,l.p,4),normal:at(Int8Array,l.q,4),uv:at(Int16Array,l.t,2),pigment:at(Uint8Array,l.c,4),make:at(Uint8Array,l.x,4),ride:paint,lit};
+    const parts=[];
+    for(const glass of [false,true]){
+     const count=glass?l.glass:l.solid;if(!count)continue;
+     const g=new T.BufferGeometry();for(const [k,v] of Object.entries(shared3))g.setAttribute(k,v);
+     g.setIndex(new T.BufferAttribute(whole.subarray(glass?l.solid:0,(glass?l.solid:0)+count),1));
+     const material=rideMaterial(l.s,l.ts,hubs,glass),mesh=new T.InstancedMesh(g,material.mat,ROOM);
+     mesh.count=0;mesh.visible=false;mesh.frustumCulled=false;mesh.matrixAutoUpdate=false;mesh.renderOrder=glass?3:0;
+     mesh.userData={plant:true,shadow:material.depth,noShadow:glass};parts.push(mesh);garage.meshes.push(mesh);world.add(mesh)
+    }
+    kind.lods.push({parts,paint,lit,count:0})
+   }
+   garage.kinds.set(name,kind);await rest()
+  }
+  garage.rides=land.list.filter(q=>q.look);garage.ready=true
+ }
+ const tones=new Map(),lacquer=c=>{if(!tones.has(c))tones.set(c,[16,8,0].map(n=>((c>>n&255)/255)**2.2));return tones.get(c)};
+ function parade(eye){
+  if(!garage.ready)return;
+  for(const kind of garage.kinds.values())for(const l of kind.lods)l.count=0;
+  const evening=uniforms.eveningLamps.value;
+  for(const q of garage.rides){
+   if(q.omit||q.skip)continue;
+   const kind=garage.kinds.get(q.look),e=q.matrix.elements,d=hypot(e[12]-eye.x,e[13]-eye.y,e[14]-eye.z);
+   if(!kind||d>REACH)continue;
+   const l=kind.lods[d<(q.look==='bike'?13:q.look==='bus'?20:27)?0:1];if(l.count>=ROOM)continue;
+   const i=l.count++;for(const m of l.parts)m.setMatrixAt(i,q.matrix);
+   const c=lacquer(q.tint??0xffffff);l.paint.setXYZW(i,c[0],c[1],c[2],(q.spin||0)%(PI*2));l.lit.setX(i,q.lit===undefined?evening:q.lit?1:0)
+  }
+  for(const kind of garage.kinds.values())for(const l of kind.lods){
+   for(const m of l.parts){m.count=l.count;m.visible=l.count>0;m.instanceMatrix.needsUpdate=true}
+   l.paint.needsUpdate=l.lit.needsUpdate=true
+  }
+ }
  // Sheets are cut into texture layers a few at a time to keep frames smooth.
  async function loadPhotos(){
-  const picture=async name=>{const img=new Image();img.src=name+'.jpg?v=2';await img.decode();return img},rest=()=>new Promise(done=>setTimeout(done,12));
   const [colour,surface,leaves]=await Promise.all(['materials-color','materials-surface','materials-plants'].map(picture));
-  const gl=renderer.getContext(),[across,,cell]=SHEET,count=PHOTO.length;
-  const small=navigator.maxTouchPoints>1&&min(screen.width,screen.height)<900||(navigator.deviceMemory||8)<=4,N=small?512:1024,levels=Math.log2(N)+1;
+  const gl=renderer.getContext(),cell=SHEET[2],N=small()?512:1024;
   const canvas=document.createElement('canvas');canvas.width=canvas.height=N;const pen=canvas.getContext('2d',{willReadFrequently:true});
-  async function layers(sheet,format){
-   const handle=gl.createTexture(),bind=()=>gl.bindTexture(gl.TEXTURE_2D_ARRAY,handle);
-   bind();gl.texStorage3D(gl.TEXTURE_2D_ARRAY,levels,format,N,N,count);renderer.resetState();
-   for(let i=0;i<count;i++){
-    pen.drawImage(sheet,i%across*cell,floor(i/across)*cell,cell,cell,0,0,N,N);
-    const pixels=new Uint8Array(pen.getImageData(0,0,N,N).data.buffer);
-    bind();gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);
-    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,i,N,N,1,gl.RGBA,gl.UNSIGNED_BYTE,pixels);renderer.resetState();
-    await rest()
-   }
-   bind();gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
-   for(const [k,v] of [['WRAP_S','REPEAT'],['WRAP_T','REPEAT'],['MIN_FILTER','LINEAR_MIPMAP_LINEAR'],['MAG_FILTER','LINEAR']])gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl['TEXTURE_'+k],gl[v]);
-   const sharp=gl.getExtension('EXT_texture_filter_anisotropic');if(sharp)gl.texParameterf(gl.TEXTURE_2D_ARRAY,sharp.TEXTURE_MAX_ANISOTROPY_EXT,min(8,renderer.capabilities.getMaxAnisotropy()));
-   renderer.resetState();
-   const t=new T.DataArrayTexture(null,N,N,count),own=renderer.properties.get(t);own.__webglTexture=handle;own.__webglInit=true;return t
-  }
+  const layers=(sheet,format)=>stack(sheet,SHEET[0],cell,PHOTO.length,N,format);
   uniforms.photoColor.value=await layers(colour,gl.SRGB8_ALPHA8);uniforms.photoSurface.value=await layers(surface,gl.RGBA8);
   if(gl.getError())throw Error('the graphics card refused the photo layers');
   uniforms.photoReady.value=1;
@@ -550,7 +669,7 @@ function valleyRealism(T,renderer,world,view,land){
     gl_Position=projectionMatrix*viewMatrix*p;
    }`;
   // Branches beside the boarding house must not grow through its walls.
-  const clip='if(abs(point.x)<2.86&&point.z>-3.5&&point.z<20.98&&point.y<3.28)discard;float a=texture2D(map,st).a;vec2 grain=st*vec2(textureSize(map,0));float level=max(0.,.5*log2(max(dot(dFdx(grain),dFdx(grain)),dot(dFdy(grain),dFdy(grain)))));a*=1.+level*.22;';
+  const clip='if(abs(point.x)<2.86&&point.z>-3.5&&point.z<20.98&&point.y<3.28||point.x>2.6&&point.x<3.98&&point.z>4.8&&point.z<6.5&&point.y<.6)discard;float a=texture2D(map,st).a;vec2 grain=st*vec2(textureSize(map,0));float level=max(0.,.5*log2(max(dot(dFdx(grain),dFdx(grain)),dot(dFdy(grain),dFdy(grain)))));a*=1.+level*.22;';
   const mat=new T.ShaderMaterial({side:T.DoubleSide,alphaToCoverage:true,uniforms:common,vertexShader:vertex(),fragmentShader:`
    varying vec2 st;varying vec3 vN,vTint,point;varying float vDeep;
    uniform sampler2D map;uniform vec3 localLight[6],mapTone;uniform float leafGain;uniform float rain;
@@ -661,18 +780,19 @@ function valleyRealism(T,renderer,world,view,land){
  }
  return {MAT,REACH,uniforms,vertexHead,vertexBody,fragmentHead,fragmentBody,plants,setSky,
   // Called once, when High graphics is first drawn.
-  prepare(links){Object.assign(shared,links);turnTo=new T.Quaternion();paintLayers();grow();loadPhotos().catch(err=>console.warn('Using generated textures:',err.message))},
+  prepare(links){Object.assign(shared,links);turnTo=new T.Quaternion();paintLayers();grow();loadPhotos().catch(err=>console.warn('Using generated textures:',err.message));loadVehicles().catch(err=>console.warn('Using simple vehicles:',err.message))},
   visit(eye){
    for(const p of plants){
     const s=p.far.boundingSphere,d=s.center.distanceTo(eye)-s.radius;
     if(p.near){p.near.visible=d<35;p.far.visible=d>=35&&d<p.range}else p.far.visible=d<p.range
    }
-   mow(eye)
+   mow(eye);parade(eye)
   },
-  hide(){for(const p of plants){p.far.visible=false;if(p.near)p.near.visible=false}for(const c of cells.values())if(c.mesh)c.mesh.visible=false},
+  get rides(){return garage.ready},
+  hide(){for(const m of garage.meshes)m.visible=false;for(const p of plants){p.far.visible=false;if(p.near)p.near.visible=false}for(const c of cells.values())if(c.mesh)c.mesh.visible=false},
   // Performance mode should not even walk over the detailed plants.
   attach(on){
-   const all=plants.flatMap(p=>p.near?[p.near,p.far]:[p.far]);for(const c of cells.values())if(c.mesh)all.push(c.mesh);
+   const all=plants.flatMap(p=>p.near?[p.near,p.far]:[p.far]);for(const c of cells.values())if(c.mesh)all.push(c.mesh);all.push(...garage.meshes);
    const set=new Set(all);world.children=world.children.filter(m=>!set.has(m));for(const m of all)m.parent=null;
    if(on)for(const m of all)world.add(m)
   },

@@ -274,7 +274,7 @@ function run(model,lightData){
   $('market').hidden=mode!=='market';$('shop').hidden=mode!=='shop';$('atlas').hidden=mode!=='atlas';$('seeWorld').hidden=mode!=='map';
   stop();if(locked)document.exitPointerLock();
   hush();menuMode=mode;
-  $('mapPage').hidden=!['pick','map'].includes(mode);$('helpPage').hidden=mode!=='help';$('activities').hidden=mode!=='actions';
+  $('mapPage').hidden=!['pick','map'].includes(mode);$('helpPage').hidden=mode!=='help';$('creditsPage').hidden=mode!=='credits';$('activities').hidden=mode!=='actions';
   panel.classList.toggle('choosing',mode==='pick');$('close').hidden=!ctrl.actor;
   $('toggleCast').hidden=mode==='pick';$('findCat').hidden=mode==='pick';
   panel.scrollTop=0;
@@ -666,7 +666,7 @@ function run(model,lightData){
   catch{show('Use your browser’s full screen option.')}
  }
  $('mapButton').onclick=()=>map();$('light').onclick=()=>toggle();$('fullscreen').onclick=full;
- $('close').onclick=()=>panel.close();$('help').onclick=()=>map(true);$('audio').onclick=volume;
+ $('close').onclick=()=>panel.close();$('help').onclick=()=>map(true);$('openCredits').onclick=()=>page('credits');$('closeCredits').onclick=()=>page('help');$('audio').onclick=volume;
  $('hint').onclick=$('touchAction').onclick=()=>use();$('reset').onclick=()=>moveTo(0);
  panel.onclick=e=>{if(ctrl.actor&&!network.ended&&!network.choosing&&e.target===panel)panel.close()};
  document.addEventListener('keydown',e=>{

@@ -570,7 +570,7 @@ loft(thigh,short,[[-.31,.082,.086],[-.3,.092,.096],[-.15,.087,.093],[-.06,.081,.
    const tuk=p.vehicle>=8&&p.vehicle<=10,car=p.vehicle>=16;
    const lateral=car?(p.passenger?-.37:.37):tuk&&p.passenger?[0,-.42,.42][p.seat||0]:0;
    const depth=car?.22:tuk?(p.passenger?-.57:.32):p.passenger?-.635:-.104;
-   root.position.add(v(lateral,hip-(car?.34:tuk?.065:0),depth).applyEuler(root.rotation)).y-=hip
+   root.position.add(v(lateral,hip-(car?.46:tuk?.1:0),depth).applyEuler(root.rotation)).y-=hip
   }
   body.rotation.set(tilt+.018*sin(t*1.57+id),-.063*gait*sin(phase),.037*gait*cos(phase));
   const elapsed=(control.animTime??0)-(a.strike??-1000);

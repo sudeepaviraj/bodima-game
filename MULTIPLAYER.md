@@ -66,7 +66,9 @@ stop starts a pursuit and carrying weed through a search leads to custody.
 The default High mode uses WebGL 2 for physically based surfaces, sun and
 moon shadows, a cloudy sky, reflections and individual leaves and grass. Photographed
 textures load in the background (about 9 MB, cached for a week) and are listed
-in `TEXTURES.md`; generated textures show until they are ready.
+in `TEXTURES.md`; generated textures show until they are ready. Vehicles
+are drawn from 3D models (`vehicles.bin`, about 4 MB with textures). Their
+licence requires credit, so keep `CREDITS.md` and the in-game credits page.
 `surfaces.js` decides what each part is made of and `realism.js` holds the
 materials, sky and plants. Performance mode keeps the simpler flat style.
 `faces.js` holds the face shape shared by everyone. `residents.js` gives each

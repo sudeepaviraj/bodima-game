@@ -217,3 +217,4 @@ h2{font-size:26px;margin:0 0 10px;letter-spacing:-.6px}dialog p{margin:0 0 16px}
 body.high #shade{background:linear-gradient(#0b122f50,transparent 16%)}
 
 @media(min-width:741px) and (pointer:fine){#destinations{max-height: min(51vh,485px);overflow-y:auto;padding-right:6px;scrollbar-color:#8e8d99 transparent}#atlasBody{align-items:start}}
+#creditsPage a{color:#ffd171}#creditsPage .row span{text-align:right}#creditsPage p{margin:12px 0}#closeCredits,#openCredits{width:auto;height:auto;min-height:33px;padding:7px 14px;border-radius:17px;font-size:13px}

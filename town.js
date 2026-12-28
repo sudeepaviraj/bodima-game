@@ -493,8 +493,12 @@ const bearded=!monk&&!woman&&(variant%3===0||vendor==='supplier'),curls=variant=
  // Three-wheelers on opposite sides of Main Road.
  // Distances are measured along the actual smoothed road centre lines.
  const traffic=[],trafficVehicles=[];
- function automobile(kind,paint){
-  const body=make(true);body.gloss=true;const bus=kind===1,truck=kind===2,van=kind===3,police=kind===5,tuk=kind===4;
+ // High graphics draws a modelled vehicle in place of these simple shapes.
+ const looks=['sedan','hatch','wagon','suv','compact','coupe'];let nextCar=0,nextVan=0;
+ function automobile(kind,paint,look){
+  const body=make(true);body.gloss=true;body.swap=true;body.tint=paint;body.spin=0;
+  body.look=look||(kind===0?looks[nextCar++%6]:kind===3?['minivan','pickup'][nextVan++%2]:{1:'bus',2:'truck',4:'tuk',5:'sedan'}[kind]);
+  const bus=kind===1,truck=kind===2,van=kind===3,police=kind===5,tuk=kind===4;
   const w=tuk?1.34:bus||truck?2.21:1.86,d=tuk?2.5:bus?8.1:truck?6.22:police?4.35:4.12,h=tuk?1.93:bus?3.02:truck?2.6:van?2.27:police?1.97:1.55;
   const glass=0x365064,tyre=0x252439,trim=0xd1d6d6;
   box(tyre,0,.36,0,w-.2,.21,d-.13);
@@ -526,24 +530,27 @@ const bearded=!monk&&!woman&&(variant%3===0||vendor==='supplier'),curls=variant=
   for(let k of [-1,1])box(k>0?cream:gold,0,.51,k*(d*.5+.041),.49,.14,.048);
   const parts=[body];
   if(police){
+   // The light bar sits lower on the modelled car.
+   const bar=make(true);bar.gloss=true;bar.shift=[0,1.29-.7*(h-.01),-.12,.7];parts.push(bar);
    box(ink,0,h+.041,0,1.26,.1,.33);
    for(const k of [-1,1]){
     box(k>0?red:blue,k*.41,h+.166,0,.48,.156,.26);
     label('හෝමාගම පොලිසිය',k*(w/2+.026),.786,.16,1.84,.316,k*PI/2,'#142946','#ffffff');
-    const tag=list.at(-1);tag.dynamic=true;parts.push(tag)
+    const tag=list.at(-1);tag.dynamic=true;tag.shift=[k*.125,.05,-.3,.8];parts.push(tag)
    }
    label('POLICE',0,h-.205,center+top/2+.012,1.21,.224,0,'#102745','#ffffff');
-   list.at(-1).dynamic=true;parts.push(list.at(-1))
+   list.at(-1).dynamic=true;list.at(-1).swap=true;parts.push(list.at(-1))
   }
   const sh=shadow();
-  return function(draw,x,z,yaw,damage=0){
+  return Object.assign(function(draw,x,z,yaw,damage=0){
    for(const o of parts)o.omit=!draw;
    sh.omit=!draw;if(!draw)return;
+   const gone=(x-(body.wasX??x))*sin(yaw)+(z-(body.wasZ??z))*cos(yaw);body.wasX=x;body.wasZ=z;if(abs(gone)<3)body.spin+=gone/(bus?.45:truck?.385:.3);
    const y=surface(x,z),slope=Math.atan2(y-surface(x+sin(yaw),z+cos(yaw)),1);
    body.matrix.makeRotationY(yaw).multiply(new M().makeRotationX(slope)).multiply(new M().makeRotationZ(damage*.0015)).setPosition(x,y,z);
    for(let k=1;k<parts.length;k++)parts[k].matrix.copy(body.matrix);
    sh.matrix.makeRotationY(yaw).scale(new V(w*1.61,1,d*1.37)).setPosition(x,y+.042,z)
-  }
+  },{body})
  }
  for(let [idx,line] of routes.entries()){
   const dist=[0];
@@ -668,10 +675,10 @@ const bearded=!monk&&!woman&&(variant%3===0||vendor==='supplier'),curls=variant=
  }}
  const drawOfficer=makeOfficer(),remoteOfficers=Array.from({length:8},()=>makeOfficer());
  const threeWheelers=[0x31a266,0xdd4336,0xf7af38].map(c=>automobile(4,c));
- const cars=[automobile(0,0xc33e37),automobile(3,0x99cacc)];
+ const cars=[automobile(0,0xc33e37,'coupe'),automobile(3,0x99cacc,'wagon')];
  const checks=Array.from({length:8},()=>[makeOfficer(),makeOfficer()]);
  const fares=threeWheelers.map(()=>[0,-.42,.42].map((x,i)=>{
-  const q=make(true),skin=[0xa55f38,0xd79056,0x8c492d][i],cloth=[0xffbf41,0x4a94c1,0xe6786c][i];
+  const q=make(true);q.shift=[0,-.15,0];const skin=[0xa55f38,0xd79056,0x8c492d][i],cloth=[0xffbf41,0x4a94c1,0xe6786c][i];
   ball(cloth,x,1.19,-.55,.165,.3,.115);
   ball(skin,x,1.5,-.55,.05,.08,.05);
   as(MAT.hair,()=>ball(ink,x,1.66,-.575,.07,.05,.07));
