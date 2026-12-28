@@ -1,5 +1,5 @@
 "use strict";
-function townLife({plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile,roof,block,shade,tree,shrub,palm,road,blocks,trunks,surface,floorY,stores,animations,frame,bike,fleet,rr,rand,pick,tint,art,beginBuilding,endBuilding}){
+function townLife({can,plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile,roof,block,shade,tree,shrub,palm,road,blocks,trunks,surface,floorY,stores,animations,frame,bike,fleet,rr,rand,pick,tint,art,beginBuilding,endBuilding}){
  const {PI,sin,cos,abs,hypot,min,max,floor}=Math, tau=PI*2, M=T.Matrix4, V=T.Vector3;
  const ink=0x313043,cream=0xffefc3,wood=0x9b583b,red=0xdf5146,gold=0xffb835,green=0x18937c,blue=0x3085b3;
  const paints=[red,gold,green,blue,0xe07594,0x795294,0xef762e];
@@ -495,6 +495,7 @@ function townLife({plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile
   for(let j=0,count=Math.max(1,Math.ceil(len/174));j<count;j++){
    const kind=plan.width(idx)<5?4:(idx+j*3)%5,draw=automobile(kind,[0xc65042,0x268b76,0xfac159,0xf3eee3,0x578db7,0x8a5784][(2*idx+j)%6]);
    const vehicle={x:0,z:0,yaw:0,vx:0,vz:0,ready:false,condition:100,stoppedUntil:0,phaseDelay:0,lastTime:null,width:kind===4?1.34:kind===1||kind===2?2.21:1.86,length:kind===4?2.5:kind===1?8.1:kind===2?6.22:4.12};
+   let wait=0,offset=0,passing=null;
    const vehicleId=trafficVehicles.length;
    trafficVehicles.push(vehicle);
    traffic.push((t,eye,control,obstacles)=>{
@@ -511,33 +512,52 @@ function townLife({plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile
     }
     const gap=vehicle.lastTime===null?0:max(0,t-vehicle.lastTime),delta=min(.35,gap);
     vehicle.phaseDelay+=gap-delta;vehicle.lastTime=t;
-    const stopped=t<vehicle.stoppedUntil||vehicle.condition<=0;
+    if(vehicle.condition<=0&&t>=vehicle.stoppedUntil)vehicle.condition=100;
+    const stopped=t<vehicle.stoppedUntil;
     if(stopped)vehicle.phaseDelay+=delta;
-    const k=((t-vehicle.phaseDelay)*(idx===14?16:7)+(2*j+.28)*len/count)%(len*2),d=k>len?2*len-k:k,sgn=k>len?-1:1;
+    const period=len*2,phase=(t-vehicle.phaseDelay)*(idx===14?16:7)+(2*j+.28)*len/count;
+    const k=((phase%period)+period)%period,d=k>len?2*len-k:k,sgn=k>len?-1:1;
     let n=1;while(n<dist.length-1&&dist[n]<d)n++;
     const a=line[n-1],b=line[n],f=(d-dist[n-1])/max(.001,dist[n]-dist[n-1]),angle=Math.atan2(b.x-a.x,b.z-a.z)+(sgn===1?0:PI),lane=plan.width(idx)*.225;
     // Round the end of each route instead of jumping between lanes.
     const turn=min(1,min(d,len-d)/(lane*1.6)),side=lane*sin(turn*PI/2);
-    let x=a.x+(b.x-a.x)*f+side*cos(angle),z=a.z+(b.z-a.z)*f-side*sin(angle),heading=angle+sgn*(d<len/2?-1:1)*(1-turn)*PI/2;
-    const speed=idx===14?16:7;
-    let blocked=false;
-    if(vehicle.ready&&!stopped){
-     const travel=hypot(x-vehicle.x,z-vehicle.z),steps=min(64,max(1,Math.ceil(travel/.35)));
-     for(const player of obstacles){
-      if(!Number.isFinite(player.x)||!Number.isFinite(player.z)||abs(player.x-x)>vehicle.length+travel+2||abs(player.z-z)>vehicle.length+travel+2)continue;
-      if(abs(surface(x,z)-(player.altitude??surface(player.x,player.z)))>1.5)continue;
-      const radius=player.kind==='car'?.99:player.kind==='tuk'?.67:player.kind==='bike'?.41:player.riding?.7:.35;
-      for(let n=1;n<=steps;n++){
-       const cx=vehicle.x+(x-vehicle.x)*n/steps,cz=vehicle.z+(z-vehicle.z)*n/steps;
-       const dx=player.x-cx,dz=player.z-cz,side=dx*cos(angle)-dz*sin(angle),forward=dx*sin(angle)+dz*cos(angle);
-       if(abs(side)<vehicle.width/2+radius&&abs(forward)<vehicle.length/2+radius){blocked=true;break}
+    let x=a.x+(b.x-a.x)*f+side*cos(angle),z=a.z+(b.z-a.z)*f-side*sin(angle),heading=angle+sgn*(d<len/2?1:-1)*(1-turn)*PI/2;
+    const rightX=cos(angle),rightZ=-sin(angle),axisX=sin(angle),axisZ=cos(angle);
+    function blocker(tx,tz){
+     const travel=hypot(tx-vehicle.x,tz-vehicle.z),steps=max(1,Math.ceil(travel/.35));
+     for(const item of obstacles){
+      if(abs(item.x-tx)>vehicle.length+travel+2||abs(item.z-tz)>vehicle.length+travel+2)continue;
+      if(abs(surface(tx,tz)-(item.altitude??surface(item.x,item.z)))>1.5)continue;
+      const r=item.kind==='car'?.99:item.kind==='tuk'?.67:item.kind==='bike'?.41:item.riding?.7:.35;
+      for(let step=1;step<=steps;step++){
+       const dx=item.x-vehicle.x-(tx-vehicle.x)*step/steps,dz=item.z-vehicle.z-(tz-vehicle.z)*step/steps;
+       if(abs(dx*rightX+dz*rightZ)<vehicle.width/2+r&&abs(dx*axisX+dz*axisZ)<vehicle.length/2+r)return item
       }
-      if(blocked)break
      }
-     if(blocked){vehicle.phaseDelay+=delta;x=vehicle.x;z=vehicle.z;heading=vehicle.yaw}
     }
-    const moving=!stopped&&!blocked;
-    Object.assign(vehicle,{x,z,yaw:heading,vx:moving?sin(heading)*speed:0,vz:moving?cos(heading)*speed:0,ready:true});
+    if(vehicle.ready){
+     if(passing&&((passing.x-x)*axisX+(passing.z-z)*axisZ < -vehicle.length/2-2||hypot(passing.x-x,passing.z-z)>18))passing=null;
+     const target=passing?-min(2*lane,vehicle.width/2+1.6):0;
+     const next=offset+max(-delta*2,min(delta*2,target-offset));
+     x+=rightX*next;z+=rightZ*next;
+     const clearSide=(cx,cz)=>road(cx,cz)&&can(cx,cz,vehicle.width/2,surface(vehicle.x,vehicle.z))&&
+      !trafficVehicles.some(other=>other!==vehicle&&other.ready&&hypot(other.x-cx,other.z-cz)<(vehicle.length+other.length)/2+.3);
+     const hit=blocker(x,z);
+     if(stopped||hit||next!==0&&!clearSide(x,z)){
+      if(!stopped)vehicle.phaseDelay+=delta;
+      x=vehicle.x;z=vehicle.z;heading=vehicle.yaw;
+      if(hit&&hit.kind&&hit.driver==null&&!stopped){
+       wait+=delta;
+       if(wait>=2)passing=hit
+      }
+      if(!stopped&&next!==offset){
+       const cx=x+rightX*(next-offset),cz=z+rightZ*(next-offset);
+       if(clearSide(cx,cz)&&!blocker(cx,cz)){x=cx;z=cz;offset=next}
+      }
+     }else{offset=next;wait=0}
+    }
+    const vx=vehicle.ready&&delta?(x-vehicle.x)/delta:0,vz=vehicle.ready&&delta?(z-vehicle.z)/delta:0;
+    Object.assign(vehicle,{x,z,yaw:heading,vx,vz,ready:true});
     draw(hypot(x-eye.x,z-eye.z)<235,x,z,heading,100-vehicle.condition)
    })
   }

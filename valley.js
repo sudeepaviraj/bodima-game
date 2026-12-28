@@ -693,7 +693,7 @@ function valley(T){
    rod(0x84848d,[s*.076,0,0],[s*.076,.226*cos(j*tau/9),.226*sin(j*tau/9)],.013,.015,4,false)
   }
  }
- const extras=(typeof module!=='undefined'?require('./town.js'):townLife)({plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile,roof,block,shade,tree,shrub,palm,road,blocks,trunks,surface,floorY,stores,animations,frame,bike,fleet,rr,rand,pick,tint,art:typeof artwork==='function'?artwork:null,beginBuilding,endBuilding});
+ const extras=(typeof module!=='undefined'?require('./town.js'):townLife)({can,plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile,roof,block,shade,tree,shrub,palm,road,blocks,trunks,surface,floorY,stores,animations,frame,bike,fleet,rr,rand,pick,tint,art:typeof artwork==='function'?artwork:null,beginBuilding,endBuilding});
  (typeof module!=='undefined'?require('./street-art.js'):streetArt)({plan,make,tile,box,face,ball,rod,roof,label,rr,pick,rand,block,tree,palm,shrub,floorY,road,tint,shops:extras.data.shops,lamps:extras.data.lamps,animations});
  // West road equipment counter. The display uses the carried prop designs.
  function equipment(type,x,y,z,dir=1){
@@ -744,14 +744,6 @@ function valley(T){
    const amount=Math.min(1,Math.max(0,(t-building.collapsedAt)/1.4));
    const scale=1-.82*(amount*amount*(3-2*amount));
    building.batch.matrix.makeTranslation(0,building.y,0).multiply(new M().makeScale(1,scale,1)).multiply(new M().makeTranslation(0,-building.y,0))
-  }
-  for(let i=0;i<grenadeMeshes.length;i++){
-   const mesh=grenadeMeshes[i],grenade=control.grenades?.[i];mesh.omit=!grenade;
-   if(!grenade)continue;
-   const u=Math.max(0,Math.min(1,(t-grenade.start)/1.8));
-   const x=grenade.startX+(grenade.x-grenade.startX)*u,z=grenade.startZ+(grenade.z-grenade.startZ)*u;
-   const y=grenade.y+.15+(1-u)*1.1+Math.sin(Math.PI*u)*2.3;
-   mesh.matrix.makeRotationX(u*8).setPosition(x,y,z)
   }
   extras.update(t,actor,camera,clock,day,control);
   for(const [i,parts] of policeBikes.entries()){
@@ -918,7 +910,6 @@ function valley(T){
   else ball(0xffed9a,0,.91,.94,.16,.16,.08);
   return lamp
  });
- const grenadeMeshes=Array.from({length:18},()=>{const mesh=make(true);ball(0x52623b,0,0,0,.12,.16,.12,8,6,0);box(0x272b25,0,.17,0,.10,.08,.10);mesh.omit=true;return mesh});
  for(let b of list){
   b.xyz=Float32Array.from(b.xyz);b.colors=Uint8Array.from(b.colors);b.idx=Uint32Array.from(b.idx);b.uv=Float32Array.from(b.uv);
   b.sphere=new T.Sphere();new T.Box3().setFromArray(b.xyz).getBoundingSphere(b.sphere)

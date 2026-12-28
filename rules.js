@@ -9,11 +9,10 @@ const valleyRules={
   ...['Surf','Mint','Cloud','Jet','Amber'].map((name,j)=>[name,8.55,1.9+j*2.5,Math.PI/8,[0x347fbe,0x4fb395,0xe7dcca,0x394453,0xffaf41][j]]),
   ['Ceylon GT',34,-6.75,0,0xc33e37],['Pearl Touring',37,-5.4,0,0x99cacc]
  ],
- starter:slot=>slot<4?slot:slot+7,
  kind:num=>num>=16?'car':num>=8&&num<=10?'tuk':'bike',
  seats:num=>num>=8&&num<=10?3:1,
- prices:{4:50000,5:62500,6:75000,7:90000,16:185000,17:250000},
- canDrive(slot,num,owned=[]){return this.starter(slot)===num||this.kind(num)==='tuk'||!!this.prices[num]&&owned.includes(num)},
+ prices:{16:185000,17:250000},
+ canDrive(slot,num,owned=[]){return Number.isInteger(num)&&!!this.bikes[num]&&(this.kind(num)!=='car'||owned.includes(num))},
  pumps:[[18,-6],[1200,24],[2341,-33]],
  atPump:v=>valleyRules.pumps.some(([x,z])=>Math.hypot(v.x-x,v.z-z)<6),
  dealer:{name:'Valley Motors',x:30,z:-5},

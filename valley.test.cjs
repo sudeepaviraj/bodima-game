@@ -56,8 +56,17 @@ test('vehicle spawns clear terrain and passing traffic, and traffic yields to pa
  taxi.x=car.x+car.vx;taxi.z=car.z+car.vz;
  for(let i=1;i<=10;i++)move(61+i*.2);
  assert.ok(car.phaseDelay>.2&&Math.hypot(car.vx,car.vz)===0,'traffic should wait behind parked taxi');
+ const parked={x:taxi.x,z:taxi.z},heading=car.yaw;
+ for(let i=1;i<=65;i++){
+  move(63+i*.2);
+  assert.ok(work.distance(car,parked)>car.width/2+.62,'passing traffic must clear the taxi')
+ }
+ assert.ok((car.x-parked.x)*Math.sin(heading)+(car.z-parked.z)*Math.cos(heading)>4,'traffic should pass a parked taxi on a clear road');
+ car.condition=0;car.stoppedUntil=77;
+ move(76.2);assert.equal(car.vx,0);assert.equal(car.vz,0);
+ move(77.1);assert.ok(car.condition>0,'wrecks should recover after the stop expires');
  Object.assign(taxi,{x:rules.bikes[8][1],z:rules.bikes[8][2]});
- move(63.2);
+ move(77.3);
  assert.ok(Math.hypot(car.vx,car.vz)>0,'traffic should resume after taxi leaves')
 });
 

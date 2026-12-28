@@ -41,9 +41,8 @@ which can pause or temporarily lose authority during a connection interruption.
 
 ## Driving and work
 
-Press **I** and open **Work & vehicles** to locate a free three-wheeler, find your
-starter bike, track a shop, find Valley Motors, or start a paid route. Each
-character has one free bike. A purchase saves the key to that vehicle for that
+Press **I** and open **Work & vehicles** to locate a free three-wheeler, find an available
+bike, track a shop, find Valley Motors, or start a paid route. Anyone can ride an available bike. Buying a car at Valley Motors saves its key to your
 character. Its position and seats are shared with other players in the world.
 
 | Key | Action |
@@ -52,7 +51,7 @@ character. Its position and seats are shared with other players in the world.
 | Q | Choose a fare while stopped in a three-wheeler at a T marker |
 | Space | Brake and hold still for 2.5 seconds at a roadside check |
 | L / H | Toggle headlights or sound the horn while driving |
-| J | Track your starter bike on foot |
+| J | Track the nearest available bike on foot |
 | M | Track a location or travel back to the boarding |
 | I | Change outfit inside the boarding or service a vehicle at a fuel station |
 | V / B | Toggle game sound or Sinhala dialogue |
@@ -62,12 +61,7 @@ destination to collect. Parking ends the fare without payment. The first
 checkpoint offense earns one warning per character. After that, ignoring a
 stop starts a pursuit and carrying weed through a search leads to custody.
 
-## Grenades and graphics
-
-Press `Z` on desktop or use the Grenade touch button. Blasts knock
-down nearby players and pedestrians using the existing revive/recovery rules.
-Only village houses can collapse. Collapsed houses stay that way in the shared
-world and are included in Redis snapshots when enabled.
+## Graphics
 
 The default High mode includes procedural ground detail and the
 enhanced lighting pass on WebGL 2. Press `K` to switch to Performance mode if
@@ -76,7 +70,7 @@ game estimates interior lighting from the room geometry and lamps.
 
 ## Testing
 
-Run all checks, including grenades and lighting, from the project folder with `node --test`. The valley test
+Run all checks, including traffic and lighting, from the project folder with `node --test`. The valley test
 uses the game geometry and traffic simulator with canvas text drawing stubbed.
 
 For a private, temporary game, run `node playtest.cjs` and open

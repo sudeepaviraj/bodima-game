@@ -55,7 +55,7 @@ const roadwork=(()=>{
  // Recover invalid parked poses by finding the closest free point, independent of heading.
  function freePoint(x,z,clear){
   if(clear(x,z))return {x,z};
-  for(let r=.1;r<=4;r+=.1)for(let i=0;i<24;i++){
+  for(let r=.1;r<=20;r+=r<4?.1:.5)for(let i=0;i<24;i++){
    const a=PI*i/12,u=x+r*cos(a),v=z+r*sin(a);
    if(clear(u,v))return {x:u,z:v}
   }

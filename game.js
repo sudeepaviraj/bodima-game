@@ -40,8 +40,8 @@ function run(model,lightData){
  $('toggleCast').onclick=()=>showCast(!$('mapPage').classList.contains('portraits'));
  const spots=[[1.483,5.66,.412,-.15],[-1.843,-.165,-.744,-.302],[-1.876,6.96,-2.918,-.091],[-.678,7.98,-1.804,-.432],[-.53,15.565,-2.492,-.254],[-.67,11.828,-2.043,-.426],[-1.992,18.015,-2.872,-.252],[5.456,5.782,1.488,-.12]];
  const taps=new Set(),keys=new Set(),panel=$('panel'),allBlocks=[...model.walls,...model.blocks];
- let yaw=0,pitch=0,crouch=false,t=0,zone=0,pet=0,aim=null,locked=false,drag=null,joyX=0,joyY=0,walk=0,toastTimer=0,changed=true,lastMouse=0,lastGrenade=-10000;
- const blasts=[],impacts=[];
+ let yaw=0,pitch=0,crouch=false,t=0,zone=0,pet=0,aim=null,locked=false,drag=null,joyX=0,joyY=0,walk=0,toastTimer=0,changed=true,lastMouse=0;
+ const impacts=[];
  function collisionVisual(x,z,power){if(power<2)return;impacts.push({x,z,y:land.surfaceAt(x,z)+.6,at:performance.now(),power:Math.min(1,power/18),seed:Math.random()*6.28});if(impacts.length>8)impacts.shift()}
  function impactEffects(){const now=performance.now();for(let i=impacts.length-1;i>=0;i--){const hit=impacts[i],age=(now-hit.at)/1000;if(age>.65){impacts.splice(i,1);continue}test.set(hit.x,hit.y,hit.z);test.project(cam);if(test.z<0||test.z>1||Math.abs(test.x)>1.2||Math.abs(test.y)>1.2)continue;const x=(test.x+1)*innerWidth/2,y=(1-test.y)*innerHeight/2,scale=innerHeight*.035*(.5+hit.power),alpha=1-age/.65;ink.save();ink.globalAlpha=alpha;ink.lineWidth=2+hit.power*3;ink.strokeStyle='#ffde81';ink.beginPath();for(let j=0;j<12;j++){const a=hit.seed+j*Math.PI/6,r=scale*(.4+age*3)*(1+j%3*.3);ink.moveTo(x+Math.cos(a)*r*.45,y+Math.sin(a)*r*.45);ink.lineTo(x+Math.cos(a)*r,y+Math.sin(a)*r)}ink.stroke();ink.fillStyle='rgba(210,205,190,.35)';ink.beginPath();ink.arc(x,y,scale*(.25+age*2),0,Math.PI*2);ink.fill();ink.restore()}}
  const targetDir=new V(),ray=new V(),test=new V();
@@ -88,7 +88,6 @@ function run(model,lightData){
    }
   }
   if(Array.isArray(state.crowd))ctrl.sharedCrowd=state.crowd;
-  ctrl.grenades=(state.grenades||[]).map(g=>({...g,start:(g.thrownAt-state.created)/1000}));
   for(const building of land.destructibleBuildings){
    const when=state.collapsed?.[building.id];
    if(Number.isFinite(when)&&building.collapsedAt===null)building.collapsedAt=(when-state.created)/1000
@@ -116,14 +115,6 @@ function run(model,lightData){
   }
  }
  function receive(e){
-  if(e.kind==='explosion'){
-   try{const point=JSON.parse(e.detail);if(Array.isArray(point)&&point.length===3&&point.every(Number.isFinite)){
-    blasts.push({x:point[0],y:point[1],z:point[2],at:performance.now()});
-    const foot=ctrl.officerFoot;if(foot&&!foot.defeated&&Math.hypot(foot.x-point[0],foot.z-point[2])<6)damageOfficer(foot,4);
-    tone(74,.5,.22,26,'sawtooth');show('Explosion!',1)
-   }}catch{}
-   return
-  }
   if(e.kind==='admin_command'){applyAdminCommand(e.detail);return}
   if(e.kind==='wake'){life.wake(life.actors[+e.detail.slice(1)],t);return}
   if(e.kind==='revive'){show(life.actors[e.slot].name+' revived '+life.actors[+e.detail]?.name,3);return}
@@ -165,31 +156,6 @@ function run(model,lightData){
   if(!foot.hp){foot.defeated=true;foot.defeatedAt=performance.now();wanted=min(5,wanted+1);show('Officer down · More police may come',3)}
   else show('Officer hit',1.3);
   network.nudge()
- }
- function throwGrenade(){
-  if(!ctrl.actor||custody||ctrl.actor.knocked||ctrl.riding||ctrl.action||panel.open||network.ended)return;
-  if(!network.playing)return show('Join the shared world to throw grenades.');
-  const now=performance.now();if(now-lastGrenade<2500)return show('Wait before throwing another grenade.',1);
-  let x=p.x,z=p.z;
-  for(let d=.3;d<=15;d+=.3){
-   const nx=p.x-Math.sin(yaw)*d,nz=p.z-Math.cos(yaw)*d;
-   if(!canStep(nx,nz))break;
-   x=nx;z=nz
-  }
-  const ground=inHouse(x,z)?0:land.surfaceAt(x,z,alt);
-  if(Math.abs(ground-alt)>3)return show('Cannot throw there.');
-  lastGrenade=now;network.send('grenade',[x,z,p.x,p.z,ground]);show('Grenade thrown · Take cover!',2)
- }
- function explosionEffects(){
-  const now=performance.now();
-  for(let i=blasts.length-1;i>=0;i--){
-   const blast=blasts[i],age=(now-blast.at)/1000;if(age>1.3){blasts.splice(i,1);continue}
-   test.set(blast.x,blast.y+.8,blast.z);const distance=test.distanceTo(cam.position);test.project(cam);
-   if(test.z<0||test.z>1||Math.abs(test.x)>1.4||Math.abs(test.y)>1.4)continue;
-   const x=(test.x+1)*innerWidth/2,y=(1-test.y)*innerHeight/2,r=clamp(innerHeight*(1.8+age*3)/max(2,distance),15,innerHeight*.8);
-   const gradient=ink.createRadialGradient(x,y,0,x,y,r);gradient.addColorStop(0,'rgba(255,255,210,.95)');gradient.addColorStop(.28,'rgba(255,185,55,.85)');gradient.addColorStop(.6,'rgba(220,72,24,.5)');gradient.addColorStop(1,'rgba(70,55,50,0)');
-   ink.save();ink.globalAlpha=Math.max(0,1-age/1.3);ink.fillStyle=gradient;ink.beginPath();ink.arc(x,y,r,0,2*PI);ink.fill();ink.restore()
-  }
  }
  function punch(){
   if(custody||ctrl.actor?.knocked||panel.open||!ctrl.actor||network.ended)return;
@@ -719,7 +685,6 @@ function run(model,lightData){
   if(k==='q'||k==='r'){e.preventDefault();if(!e.repeat)(k==='q'?actions:choose)();return}
   if(network.playing&&['w','a','s','d'].includes(k)&&!e.repeat)network.nudge();
   if(k==='x'&&!e.repeat){punch();return}
-  if(k==='z'&&!e.repeat){throwGrenade();return}
   if(k==='g'&&!e.repeat)swapCamera();
   if(k==='k'&&!e.repeat)detail();
   if(k.startsWith('arrow')||k===' ')e.preventDefault();
@@ -745,7 +710,6 @@ function run(model,lightData){
  canvas.oncontextmenu=e=>e.preventDefault();
  $('hint').oncontextmenu=e=>e.preventDefault();
  $('touchPunch').onclick=punch;
- $('touchGrenade').onclick=throwGrenade;
  canvas.onpointerdown=e=>{
   if(e.button!==0||panel.open)return;
   if(locked){punch();return}
@@ -955,10 +919,7 @@ function run(model,lightData){
   if(ctrl.riding)return;
   const v=nearestBike(),d=meters(v.x,v.z),back=inYard()&&abs(p.z+3.35)<1.35;
   if(back&&(!model.yard.open||d>1.2))return {run:toggleYard,label:(model.yard.open?'Close':'Open')+' yard roller'};
-  if(d<2.14&&v.driver==null&&!canDrive(v)&&ctrl.actor){
-   if(valleyRules.prices[v.num])return {run:()=>navigate(valleyRules.dealer),label:v.name+' locked · Find Valley Motors'};
-   return {run:()=>trackBike(true),label:'Private bike · Find yours'}
-  }
+  if(d<2.14&&v.driver==null&&!canDrive(v)&&ctrl.actor)return {run:()=>navigate(valleyRules.dealer),label:v.name+' locked · Find Valley Motors'};
   if(d<2.14&&abs(alt-land.surfaceAt(v.x,v.z))<1&&!(p.z< -3.35&&v.z> -3.35&&!model.yard.clear))
    return {run:()=>mount(v),label:(v.driver!=null?'Ride pillion · ':'Ride · ')+v.name+(inYard()?'   /   Y Roller':'')}
  }
@@ -1098,7 +1059,7 @@ function run(model,lightData){
   const d=meters(officer.x,officer.z);
   if(wanted){
    if(d>65)lost+=dt;else lost=0;
-   if(lost>16){wanted--;lost=0;if(!wanted){show('Pursuit ended');return}}
+   if(lost>10){wanted--;lost=0;if(!wanted){show('Pursuit ended');return}}
    if(d<10&&!ctrl.officerFoot){
     ctrl.officerFoot={x:officer.x+1.3*cos(officer.yaw),z:officer.z-1.3*sin(officer.yaw),yaw:officer.yaw,walk:0,attackAt:0,arrestAt:0};
     show('An officer is approaching',2)
@@ -1118,6 +1079,7 @@ function run(model,lightData){
      }
      foot.arrestAt=0;
      if(nearby){
+      if(!foot.attackAt)foot.attackAt=performance.now()+1500;
       if(performance.now()>=foot.attackAt){
        foot.attackAt=performance.now()+1800;foot.strike=performance.now();
        // Apply the knockout immediately, and use the existing damage event so
@@ -1131,8 +1093,9 @@ function run(model,lightData){
       }
       return
      }
+     foot.attackAt=0;
      if(d>40&&!ctrl.actor?.knocked){ctrl.officerFoot=null;return}
-     const step=Math.min(distance,5.4*dt),x=foot.x+dx/(distance||1)*step,z=foot.z+dz/(distance||1)*step;
+     const step=Math.min(distance,2.8*dt),x=foot.x+dx/(distance||1)*step,z=foot.z+dz/(distance||1)*step;
      const level=land.surfaceAt(foot.x,foot.z);
      if(land.can(x,z,.2,level)){foot.x=x;foot.z=z;foot.walk+=step*5}
      else if(land.can(x,foot.z,.2,level)){foot.x=x;foot.walk+=step*5}
@@ -1145,7 +1108,7 @@ function run(model,lightData){
    const a=d<24||!chaseRoute.length?p:chaseRoute[0];
    officer.yaw=Math.atan2(a.x-officer.x,a.z-officer.z);
    // Leave room around the player for the officer to dismount and approach.
-   const clearance=8,step=min(max(0,d-clearance),dt*(d<12?4.3:8+wanted*1.95));
+   const clearance=8,step=min(max(0,d-clearance),dt*(d<12?2.8:4.5+wanted*.65));
    const x=officer.x+step*sin(officer.yaw),z=officer.z+step*cos(officer.yaw);
    if(Math.hypot(x-p.x,z-p.z)>=clearance){officer.x=x;officer.z=z}
   }else{
@@ -1273,7 +1236,7 @@ function run(model,lightData){
   })
  }
  function sales(){
-  const d=bank.data,row=menu('Valley Motors',cash(d.cash)+'  /  Vehicle keys stay with your character. Track your purchase to collect it.');
+  const d=bank.data,row=menu('Valley Motors',cash(d.cash)+'  /  Car keys stay with your character. Track your purchase to collect it.');
   for(const [key,price] of Object.entries(valleyRules.prices)){
    const v=land.fleet[+key],owned=canDrive(v);
    row(v.name+' · '+v.kind,owned?'Track':cash(price),()=>{
@@ -1304,8 +1267,9 @@ function run(model,lightData){
    })
   }
   row('Valley Motors','Find showroom',()=>navigate(valleyRules.dealer));
-  for(const num of [valleyRules.starter(ctrl.actor.id),...bank.data.owned]){
-   const v=land.fleet[num];row(v.name+' · '+(valleyRules.prices[num]?'Owned':'Starter'),Math.round(meters(v.x,v.z))+' m  ›',()=>navigate(v))
+  row('Nearest available bike','Track',()=>{const v=availableBike();if(v)navigate(v);else show('All bikes are in use.')});
+  for(const num of bank.data.owned){
+   const v=land.fleet[num];row(v.name+' · Owned',Math.round(meters(v.x,v.z))+' m  ›',()=>navigate(v))
   }
   row('Nearest filling station','Track',()=>navigate(nearest(pumps.map(([x,z])=>({x,z,name:'Fuel station'})))));
   if(land.destination)row('Route to '+land.destination.name,'Clear',()=>navigate(null))
@@ -1348,7 +1312,8 @@ function run(model,lightData){
    }
   }
   const shift=Math.floor((t+(land.epoch||0)/1000)/240);
-  land.checks=locations.map((set,i)=>{
+  land.checks=[0,1].map(i=>{
+   const set=locations[(shift+i*Math.ceil(locations.length/2))%locations.length];
    const old=land.checks?.[i];
    return old&&(roadwork.distance(old,p)<55||[...ctrl.peers.values()].some(peer=>peer.outside&&roadwork.distance(old,peer)<55))?old:set[(shift+i)%set.length]
   });
@@ -1440,9 +1405,15 @@ function run(model,lightData){
   network.nudge()
  }
  let tracking=false;
- function trackBike(force=false){
+ function availableBike(){
+  const bikes=land.fleet.filter(v=>v.kind==='bike'&&v.driver==null);
+  return bikes.length?nearest(bikes):null
+ }
+ function trackBike(){
   if(ctrl.riding)return mount();
-  land.bike=land.fleet[valleyRules.starter(ctrl.actor.id)];tracking=force||!tracking;
+  tracking=!tracking;if(!tracking)return;
+  const v=availableBike();if(!v){tracking=false;return show('All bikes are in use.')}
+  land.bike=v;
   if(tracking&&!ctrl.outside)show(land.bike.z<0&&land.bike.z> -3.35?'Go to the bike porch · E to ride':'Walk through the shutter beside the study room window.',3)
  }
  function bearing(){
@@ -1593,16 +1564,18 @@ function run(model,lightData){
   }else if(ride){
    const approach=(x,target,rate)=>x+clamp(target-x,-rate,rate);
    const car=bike.kind==='car',tuk=bike.kind==='tuk',radius=car?.94:tuk?.62:.36;
-   const open=(x,z)=>land.can(x,z,radius,alt)&&!(abs(x)<2.65&&abs(z+3.35)<.54&&!model.yard.clear);
+   const patrolClear=(x,z)=>![officer,...patrols].some(car=>trafficDepth(car,x,z,radius,alt)>0);
+   const open=(x,z)=>patrolClear(x,z)&&land.can(x,z,radius,alt)&&!(abs(x)<2.65&&abs(z+3.35)<.54&&!model.yard.clear);
    const obstacle=(x,z)=>land.fleet.find(o=>o!==bike&&Math.hypot(o.x-x,o.z-z)<radius+(o.kind==='car'?.94:o.kind==='tuk'?.62:.36));
-   if(!open(p.x,p.z)||obstacle(p.x,p.z)){
-    const free=roadwork.freePoint(p.x,p.z,(x,z)=>open(x,z)&&!obstacle(x,z));
+   const clearPose=(x,z)=>open(x,z)&&!obstacle(x,z)&&!land.trafficVehicles.some(car=>trafficDepth(car,x,z,radius,alt)>0);
+   if(!clearPose(p.x,p.z)){
+    const free=roadwork.freePoint(p.x,p.z,clearPose);
     if(free){p.x=bike.x=free.x;p.z=bike.z=free.z;alt=land.surfaceAt(p.x,p.z);bike.speed=0}
    }
    const throttle=bike.fuel>0&&bike.condition>0?clamp(a,-1,1):0,turn=clamp(b,-1,1),paved=land.road(p.x,p.z);
    let v=bike.speed;
    let braking=key(' ')||v*throttle<-.1;
-   v=approach(v,key(' ')?0:throttle*(throttle<0?4:paved?(car?29:tuk?15:valleyRules.prices[bike.num]?25:21):10),advance*(braking?(weather?13:18):!throttle?3.7:car?6.2:7.8));
+   v=approach(v,key(' ')?0:throttle*(throttle<0?4:paved?(car?29:tuk?15:(bike.num>=4&&bike.num<=7)?25:21):10),advance*(braking?(weather?13:18):!throttle?3.7:car?6.2:7.8));
    // Steering requires motion and ramps in smoothly at low speed.
    const steer=turn*(v<-.15?-1:1)*(car?1.4:tuk?1.61:1.99)*max(.36,1-.024*abs(v))*min(1,abs(v)/1.8);
    yaw-=steer*advance;bike.yaw=yaw;
@@ -1636,13 +1609,13 @@ function run(model,lightData){
     const other=obstacle(x,z);
     if(!open(x,z)||other){
      // Resolve a glancing hit along the free axis. Leave space to reverse on a direct impact.
-     const slideX=!other&&open(x,p.z)&&!obstacle(x,p.z),slideZ=!other&&open(p.x,z)&&!obstacle(p.x,z);
+     const slideX=clearPose(x,p.z),slideZ=clearPose(p.x,z);
      if(slideX&&abs(x-p.x)>abs(d)*.35||slideZ&&abs(z-p.z)>abs(d)*.35){
       if(slideX&&(!slideZ||abs(x-p.x)>abs(z-p.z)))z=p.z;else x=p.x;
       p.x=bike.x=x;p.z=bike.z=z;alt=land.surfaceAt(x,z);v*=Math.exp(-advance*5/steps);continue
      }
      const back=Math.sign(d)*.14,bx=p.x+back*sin(yaw),bz=p.z+back*cos(yaw);
-     if(open(bx,bz)&&!obstacle(bx,bz)){p.x=bike.x=bx;p.z=bike.z=bz;alt=land.surfaceAt(bx,bz)}
+     if(clearPose(bx,bz)){p.x=bike.x=bx;p.z=bike.z=bz;alt=land.surfaceAt(bx,bz)}
      const impact=abs(v);
      if(impact>3&&now-lastImpact>400){
       lastImpact=now;
@@ -1709,7 +1682,7 @@ function run(model,lightData){
   market.update();land.clock=minOfDay;land.elapsed=t;
   land.update(t,ctrl.actor,cam,minOfDay,day,ctrl);
   land.indoors=!!campus();land.rain=weather;ambience.tick(land,p,ctrl,weather,day,yaw);
-  engine.draw(moving,t,day,warm);effects();climate();explosionEffects();impactEffects();combatEffects();dialogue();bearing();
+  engine.draw(moving,t,day,warm);effects();climate();impactEffects();combatEffects();dialogue();bearing();
   if(ctrl.outside){
    updateRoom();roadHint();
    if(now-lastMini>133||lastMini<0){valleyMap($('mini').getContext('2d'),land,p,yaw,false,true,ctrl.riding);lastMini=now}

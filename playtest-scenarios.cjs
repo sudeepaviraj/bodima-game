@@ -17,7 +17,7 @@
   moveTo(0);backpack();selectRow('Change outfit');selectRow('Ocean blue');
   assert(d.outfit===1&&ctrl.actor.outfit===1,'Outfit');
   assert(land.crowd.filter(n=>n.student&&n.upper).length>=12,'Students');
-  assert(land.fleet.filter(v=>v.kind==='bike'&&canDrive(v)).length===1,'Starter');
+  assert(land.fleet.filter(v=>v.kind==='bike').every(canDrive),'Shared bikes');
   go(30,-5.8);special().run();selectRow('Ceylon');assert(!canDrive(land.fleet[16]),'Locked');
   d.cash=260000;sales();selectRow('Ceylon');selectRow('Buy vehicle');assert(d.cash===75000&&canDrive(land.fleet[16]),'Car purchase');
   const shop=land.shops[0];go(shop.x,shop.z);counter(shop);$('courier').click();const n=delivery;
