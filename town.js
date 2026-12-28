@@ -1,9 +1,60 @@
 "use strict";
-function townLife({leaf,can,plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile,roof,block,shade,tree,shrub,palm,road,blocks,trunks,surface,floorY,stores,animations,frame,bike,fleet,rr,rand,pick,tint,art,beginBuilding,endBuilding}){
+function townLife({sheet,aside,loft,as,MAT,leaf,can,plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile,roof,block,shade,tree,shrub,palm,road,blocks,trunks,surface,floorY,stores,animations,frame,bike,fleet,rr,rand,pick,tint,art,beginBuilding,endBuilding}){
  const {PI,sin,cos,abs,hypot,min,max,floor}=Math, tau=PI*2, M=T.Matrix4, V=T.Vector3;
  const ink=0x313043,cream=0xffefc3,wood=0x9b583b,red=0xdf5146,gold=0xffb835,green=0x18937c,blue=0x3085b3;
  const paints=[red,gold,green,blue,0xe07594,0x795294,0xef762e];
  const lamps=[[3.2,2.22,5.67]],crowd=[],shops=[];
+ // Heads for everyone in town. Four face shapes are sculpted once and shared.
+ const faces=typeof module!=='undefined'?require('./faces.js'):valleyFaces,HS=.435,HEAD=.5;
+ function cast(point,n,m,wrap){
+  const points=[],normals=[],index=[],w=wrap?n:n+1;
+  for(let j=0;j<=m;j++)for(let i=0;i<w;i++)points.push(point(i/n,j/m));
+  for(let j=0;j<m;j++)for(let i=0;i<n;i++){const a=j*w+i,b=j*w+(i+1)%w;index.push(a,b,a+w,b,b+w,a+w)}
+  const sum=points.map(()=>new V()),e=new V(),f=new V(),scaled=points.map(p=>new V(p[0]*HS,p[1]*HEAD,p[2]*HEAD));
+  for(let i=0;i<index.length;i+=3){const [a,b,c]=index.slice(i,i+3);e.subVectors(scaled[b],scaled[a]).cross(f.subVectors(scaled[c],scaled[a]));for(const k of [a,b,c])sum[k].add(e)}
+  for(const s of sum)normals.push(s.normalize().toArray());
+  return {points,normals,index}
+ }
+ const shapesOf=[[1.03,.042,.041],[.95,.038,.044],[.9,.034,.036],[.86,.036,.039]].map(([jaw,nose,bridge],k)=>{
+  const woman=k>1,{skin,on}=faces.sculpt({jaw,nose,bridge}),{smooth}=faces,mixed=(a,b,t)=>a+(b-a)*t;
+  const face=cast((u,t)=>skin(...faces.column(u,t)),30,32,true);
+  const cap=cast((u,t)=>{
+   const a=(u*2-1)*PI,r=abs(a),line=.152-.026*sin(a)**2-.127*smooth((r-.67)/.645)-(woman?.2:.133)*smooth((r-1.48)/.63);
+   const q=smooth(t),p=skin(a,mixed(line-.008,.255,q),(woman?.021:.013)*(1-q*q)+.0015*cos(17*a));p[1]+=q*.024;return p
+  },26,6,true);
+  const beard=cast((u,t)=>{
+   const a=(u-.5)*3.5,r=abs(a),edge=-mixed(.186,.13,smooth((r-.23)/.55))+.1*smooth((r-.914)/.51)+.03*exp2((r-1.396)/.14);
+   const p=skin(a,mixed(-.2365,edge,t),.002+.012*max(0,sin(t*PI))**.63);p[1]-=.012*(1-t);return p
+  },18,5,false);
+  return {on,face,cap,beard}
+ });
+ function exp2(v){return Math.exp(-v*v)}
+ function headOf(cy,skin,hair,{shape=0,bald=false,beard=false,tache=beard}={}){
+  const F=shapesOf[shape],P=p=>[p[0]*HS,cy+p[1]*HEAD,p[2]*HEAD];
+  const dot=(kind,c,x,h,lift,w,t,d,n=9,k=6)=>as(kind,()=>ball(c,...P(F.on(x,h,lift)),w*HS,t*HEAD,d*HEAD,n,k,0));
+  const stroke=(kind,c,pts,r)=>as(kind,()=>{const v=pts.map(p=>P(F.on(...p)));for(let i=1;i<v.length;i++)rod(c,v[i-1],v[i],r[i-1],r[i],5,i===1||i===v.length-1)});
+  sheet(skin,F.face,P,MAT.skin);
+  if(!bald)sheet(hair,F.cap,P,MAT.hair);
+  if(beard)sheet(tint(hair,1.12),F.beard,P,MAT.hair);
+  for(const s of [-1,1]){
+   dot(MAT.smooth,0xe6dccf,s*.07,-.003,-.0035,.034,.0148,.013);
+   dot(MAT.smooth,0x2b1a16,s*.069,-.002,.0045,.0152,.0136,.0065,8,5);
+   dot(MAT.smooth,0xfffaf0,s*.065,.003,.0108,.003,.0026,.0014,5,3);
+   stroke(MAT.hair,0x1d1516,[[s*.036,-.002,.004],[s*.054,.0125,.007],[s*.077,.0135,.006],[s*.103,.001,.002]],[.0007,.0014,.0014,.0007]);
+   stroke(MAT.skin,tint(skin,.95),[[s*.034,.006,.003],[s*.054,.0205,.004],[s*.08,.021,.003],[s*.108,.006,.001]],[.0012,.0028,.0028,.0012]);
+   stroke(MAT.hair,hair,[[s*.03,.036,.003],[s*.055,.045,.004],[s*.083,.046,.003],[s*.118,.033,.001]],shape>1?[.0014,.0021,.002,.0008]:[.0021,.0032,.0029,.0012]);
+   dot(MAT.skin,tint(skin,.4),s*.0175,-.099,-.001,.0078,.0034,.008,6,4);
+   as(MAT.skin,()=>ball(skin,s*.202*HS,cy-.0155,-.002,.0085,.032,.0175,9,6,0));
+   if(tache)stroke(MAT.hair,hair,[[s*.003,-.117,.003],[s*.028,-.117,.004],[s*.056,-.13,.003]],[.0026,.0034,.0012])
+  }
+  // Lips part around a dark centre line.
+  const lip=blendTint(skin,0x8e3f3c,shape>1?.5:.36);
+  stroke(MAT.skin,tint(lip,.88),[[-.05,-.142,.001],[-.022,-.1355,.0035],[0,-.1375,.0035],[.022,-.1355,.0035],[.05,-.142,.001]],[.0006,.0027,.0024,.0027,.0006]);
+  stroke(MAT.skin,lip,[[-.046,-.1445,.001],[-.02,-.151,.003],[.02,-.151,.003],[.046,-.1445,.001]],[.0006,.0034,.0034,.0006]);
+  stroke(MAT.smooth,0x3c1a1d,[[-.05,-.1425,.002],[0,-.1435,.0075],[.05,-.1425,.002]],[.0004,.0008,.0004]);
+  return P
+ }
+ function blendTint(a,b,k){return [16,8,0].reduce((v,n)=>v|Math.round((a>>n&255)*(1-k)+(b>>n&255)*k)<<n,0)}
  const bulb=(x,y,z,r=.13)=>{lamps.push([x,y,z]);const q=make(false,false,118);q.glow=true;ball(0xffedac,x,y,z,r,r*1.24,r,7,4,0)};
 
  // Open-front stalls. Each side has its own shelves and a gap to walk into.
@@ -132,7 +183,13 @@ function townLife({leaf,can,plan,routes,sign,bay,T,list,make,face,rod,box,ball,l
   const body=make(true);
   const variant=(i*31+1)%7;
   const trim=paints[(i+3)%paints.length];
-  const orb=(c,x,y,z,w,h=w,d=w)=>ball(c,x,y,z,w,h,d,9,6,.018);
+  // Each shape uses up the same random numbers as before, so that new
+  // figures never change where trees, shops or people are placed.
+  const orb=(c,x,y,z,w,h=w,d=w,n=max(w,h,d)<.025?7:max(w,h,d)<.07?9:12,k=n<8?4:n<10?6:8)=>aside(()=>ball(c,x,y,z,w,h,d,n,k,0),126);
+  // Head details are laid out around the old, larger head and scaled to life.
+  const HY=y=>1.487+(y-1.501)*.5,HX=.415,HZ=.5;
+  const face1=(c,x,y,z,w,h=w,d=w,n,k)=>orb(c,x*HX,HY(y),z*HZ,w*HX,h*.5,d*HZ,n,k);
+  const hairy=(...a)=>as(MAT.hair,()=>face1(...a));
   if(monk){
    // Long draped robe across the left shoulder, satchel tucked under the arm.
    const cloth=i%2?0xf85b16:0xe56818;
@@ -155,76 +212,77 @@ function townLife({leaf,can,plan,routes,sign,bay,T,list,make,face,rod,box,ball,l
    rod(skin,[.296,.959,.119],[.095,1.17,.238],.068,.056,8);
    orb(skin,.08,1.192,.243,.063,.079,.057)
   }else{
-  rod(c,[0,.71,0],[0,1.22,0],.219,.208,10);
-  orb(c,0,1.19,0,.24,.13,.159);rod(cream,[0,.781,0],[0,.823,0],.223,.217,10);
-  if(variant===1||variant===4){
-   for(let j=0;j<4;j++)rod(cream,[0,.876+j*.09,0],[0,.91+j*.09,0],.223-.002*j,.223-.002*j,10)
-  }else if(variant===3){
-   box(0xf0f1cd,.077,1.129,.202,.114,.101,.027);
-   box(trim,.077,1.153,.221,.102,.014,.014)
-  }else if(variant===6){
-   for(let j=0;j<3;j++)orb(cream,0,1.195-j*.091,.219,.013)
+const cut=woman?[[.73,.158,.118],[.83,.135,.1],[.95,.128,.096],[1.06,.15,.112],[1.15,.158,.108],[1.22,.15,.09],[1.27,.1,.072],[1.305,.058,.056]]
+    :[[.73,.156,.112],[.85,.152,.106],[.98,.158,.108],[1.1,.178,.116],[1.18,.182,.106],[1.235,.16,.088],[1.275,.105,.074],[1.305,.06,.058]];
+   const around=y=>{let j=1;while(j<cut.length-1&&cut[j][0]<y)j++;const a=cut[j-1],b=cut[j],t=(y-a[0])/(b[0]-a[0]);return [y,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t]};
+   const stripe=(c,y,h)=>loft(c,[y,...cut.map(q=>q[0]).filter(v=>v>y&&v<y+h),y+h].map(v=>{const q=around(v);return [v,q[1]+.0025,q[2]+.0025]}),16);
+   as(MAT.cloth,()=>{
+    loft(c,cut,16);aside(()=>{},126);
+    if(variant===1||variant===4)for(let j=0;j<4;j++)stripe(cream,.85+j*.09,.034);
+    else if(variant===3){box(0xf0f1cd,.06,1.129,.112,.075,.066,.012);box(trim,.06,1.146,.119,.066,.01,.006)}
+    else if(variant===6)for(let j=0;j<3;j++)orb(cream,0,1.185-j*.075,.112,.008);
+    if(i%3===0)for(let d of [-1,1])rod(0x754437,[.11*d,1.268,.055],[.128*d,.955,.112],.014);
+    stripe(tint(c,.7),1.283,.02);
+    if(woman)loft(tint(c,.7),[[.4,.215,.2],[.5,.2,.18],[.64,.176,.145],[.76,.15,.108]],16);
+    else loft(trousers,[[.66,.1,.085],[.7,.15,.106],[.78,.152,.106]],14)
+   })
   }
-  if(i%3===0)for(let d of [-1,1])rod(0x754437,[.153*d,1.284,.063],[.171*d,.955,.16],.027);
-  rod(tint(c,.56),[0,1.237,0],[0,1.302,0],.161,.112,10);
-  if(woman)rod(tint(c,.7),[0,.48,0],[0,.844,0],.284,.188,12);
-  }
-  rod(skin,[0,1.26,0],[0,1.44,0],.091);
-  orb(skin,0,1.501,0,.223,.246,.209);
-  if(!monk){orb(hair,0,1.621,-.043,.246,.185,.219);
-  orb(hair,-.092,1.688,.103,.158,.094,.11);
-  if(variant===2||variant===5){
-   for(let j=0;j<8;j++)orb(hair,.17*cos(j*2.4),1.704+.036*cos(j*1.43),.17*sin(j*2.4),.097,.097,.098)
-  }else if(variant===0){
-   orb(hair,.13,1.655,.142,.118,.056,.068);
-   orb(hair,.159,1.604,.105,.059,.094,.078)
-  }
-  if(!woman&&variant%3===0){
-   orb(hair,0,1.372,.023,.186,.127,.164);
-   for(let d of [-1,1])orb(hair,d*.053,1.429,.184,.065,.016,.022)
-  }
-  if(woman){orb(hair,0,1.45,-.135,.25,.25,.156);orb(hair,.056,1.763,-.208,.132)}
-  }
+const bearded=!monk&&!woman&&(variant%3===0||vendor==='supplier'),curls=variant===2||variant===5?8:variant===0?2:0;
+  as(MAT.skin,()=>loft(skin,[[1.27,.062,.06,-.006],[1.34,.051,.053,-.006],[1.42,.053,.058,-.004]],14));
+  // The old head used this many shapes; keep the number stream in step.
+  aside(()=>{
+   headOf(1.487,skin,hair,{shape:(woman?2:0)+i%2,bald:monk,beard:bearded});
+   if(monk)return;
+   if(curls===8)for(let j=0;j<11;j++)hairy(hair,.15*cos(j*2.4),1.712+.03*cos(j*1.43),.14*sin(j*2.4)-.01,.075,.06,.075);
+   else if(!woman)for(let j=-2;j<=2;j++)hairy(hair,j*.05-.012,1.71-.01*j*j,.075-.012*j*j,.055,.045,.09);
+   if(woman){hairy(hair,0,1.44,-.125,.185,.25,.095,12,9);hairy(hair,.02,1.66,-.215,.1,.095,.08)}
+  },126*(monk?13:15+curls+(!woman&&variant%3===0?3:0)+(woman?2:0)));
   for(let d of [-1,1]){
-   orb(skin,d*.205,1.485,0,.048,.066,.04);
-   orb(cream,d*.086,1.518,.177,.056,.059,.039);orb(ink,d*.084,1.515,.207,.033,.04,.023);
-   orb(cream,d*.079,1.531,.227,.009);
-   orb(hair,d*.092,1.592,.18,.056,.013,.016);
    if(!monk&&(i%7===3||i%7===6)){
-    const rim=a=>[.093*d+.078*cos(a),1.517+.068*sin(a),.238];
-    for(let j=0;j<10;j++)rod(ink,rim(j*tau/10),rim((j+1)*tau/10),.006,.006,4,false);
-    rod(ink,[.173*d,1.529,.231],[.208*d,1.53,.014],.008,.008,4,false);
-    rod(ink,[0,1.532,.236],[.025*d,1.532,.236],.007)
+    const at=shapesOf[(woman?2:0)+i%2].on(.07,-.005)[2]+.026,rim=a=>[(.07*d+.055*cos(a))*HS,HY(1.494+.041*sin(a)),at*HEAD];
+    for(let j=0;j<12;j++)rod(ink,rim(j*tau/12),rim((j+1)*tau/12),.0016,.0016,4,false);
+    rod(ink,[.125*d*HS,HY(1.507),at*HEAD],[.206*d*HS,HY(1.5),0],.0018,.0018,4,false);
+    rod(ink,[0,HY(1.508),at*HEAD+.004],[.017*d*HS,HY(1.502),at*HEAD],.0018)
    }
-   if(woman)orb(gold,d*.224,1.414,.027,.019,.027,.019)
+   if(woman)orb(gold,d*.21*HS,HY(1.418),.004,.0055,.0085,.0055)
   }
-  orb(skin,0,1.46,.207,.036,.028,.036);orb(0x6a302b,0,1.404,.181,.056,.012,.017);
   if(vendor==='supplier'){
-   rod(0x123c43,[0,1.669,0],[0,1.829,0],.269,.221,14);
-   orb(0xff9c39,0,1.686,.196,.226,.027,.199);
-   orb(hair,0,1.347,0,.151,.097,.15);
+   loft(0x123c43,[[HY(1.655),.104,.118],[HY(1.7),.106,.12],[HY(1.8),.098,.11],[HY(1.86),.07,.08],[HY(1.88),.001,.001]],16);
+   face1(0xff9c39,0,1.686,.196,.226,.02,.199);
+   aside(()=>{},126);
    for(let d of [-1,1]){
-    rod(gold,[.13*d,1.26,.138],[0,1.061,.231],.011);
-    orb(0x233040,d*.089,1.516,.226,.083,.065,.017)
+    rod(gold,[.075*d,1.265,.076],[0,1.075,.122],.0045);
+    as(MAT.glass,()=>face1(0x233040,d*.084,1.514,.214,.064,.045,.014))
    }
-   rod(ink,[-.177,1.53,.23],[.177,1.53,.23],.012);
-   orb(gold,0,1.053,.242,.049,.061,.014)
-  }else if(!monk&&i%5===2){orb(gold,0,1.707,-.013,.259,.121,.251);orb(gold,0,1.682,.196,.209,.023,.2)}
-  if(!monk&&i%3===0){box(wood,0,1.03,-.241,.344,.442,.172);box(0xbb7751,0,.96,-.34,.261,.178,.062)}
+   rod(ink,[-.15*HX,HY(1.53),.222*HZ],[.15*HX,HY(1.53),.222*HZ],.004);
+   orb(gold,0,1.065,.124,.02,.026,.007)
+  }else if(!monk&&i%5===2){face1(gold,0,1.7,-.013,.236,.125,.224,14,10);face1(gold,0,1.672,.19,.19,.016,.17)}
+  if(!monk&&i%3===0){box(wood,0,1.03,-.185,.29,.4,.145);box(0xbb7751,0,.96,-.268,.22,.16,.05)}
   if(vendor==='music'){
-   orb(0xb6632d,-.13,.985,.255,.241,.24,.079);orb(0xbf7928,.092,1.034,.251,.161,.194,.069);
-   orb(ink,0,1.029,.329,.069,.069,.014);
-   rod(wood,[.103,1.041,.251],[.57,1.266,.251],.043,.06,6);
-   for(let i=-1;i<=1;i++)rod(cream,[-.18,1+i*.013,.341],[.546,1.265+i*.013,.32],.003)
+   orb(0xb6632d,-.13,.985,.175,.2,.19,.05);orb(0xbf7928,.072,1.034,.172,.14,.155,.046);
+   orb(ink,0,1.02,.222,.048,.048,.006);
+   rod(wood,[.103,1.041,.185],[.57,1.266,.185],.026,.032,6);
+   for(let i=-1;i<=1;i++)rod(cream,[-.18,1+i*.011,.229],[.546,1.265+i*.011,.212],.0015)
   }else if(vendor==='artist')rod(wood,[.196,.91,.32],[.293,1.13,.63],.014);
   const parts=[body],limbs=[];
   for(let d of [-1,1])for(let arm of [true,false]){
    if(monk&&arm&&d>0)continue;
    const q=make(true);parts.push(q);limbs.push({d,arm,q});
    if(arm){
-    rod(monk?skin:c,[0,0,0],[0,-.221,0],.093,.078);rod(skin,[0,-.217,0],[0,-.478,.052],.071,.05);orb(skin,0,-.509,.052,.061,.077,.069);
-    if(!monk&&d>0&&i%3===1){box(gold,0,-.735,.053,.179,.297,.31);box(wood,0,-.57,.048,.022,.124,.022)}
-   }else if(monk){rod(skin,[0,-.491,0],[0,-.64,0],.074,.059);orb(skin,0,-.659,.037,.089,.057,.135);box(wood,0,-.716,.038,.155,.026,.264)}else{rod(trousers,[0,0,0],[0,-.621,0],.103,.07);orb(ink,0,-.656,.031,.094,.079,.163);box(cream,0,-.711,.034,.149,.031,.216)}
+    if(!monk)as(MAT.cloth,()=>loft(c,[[-.225,.052,.055],[-.21,.056,.06],[-.08,.055,.059],[-.012,.053,.06],[.02,.04,.049],[.036,.019,.026],[.042,.001,.001]],12));
+    as(MAT.skin,()=>{
+     loft(skin,[[-.52,.021,.017,.05],[-.44,.025,.022,.04],[-.33,.034,.034,.014],[-.25,.036,.037,0],[-.12,.042,.043],[0,.045,.047],[.035,.001,.001]],12);
+     orb(skin,0,-.556,.054,.015,.046,.034);
+     aside(()=>{for(let k=0;k<4;k++)rod(skin,[0,-.585+.004*abs(k-1.4),.03+k*.0155],[-.012*d,-.652+.011*abs(k-1.3),.034+k*.0135],.0088,.0068,6);
+      rod(skin,[-.006*d,-.54,.078],[-.018*d,-.592,.099],.0108,.0085,6)})
+    });
+    if(!monk&&d>0&&i%3===1){box(gold,0,-.79,.053,.15,.27,.27);box(wood,0,-.635,.048,.018,.1,.018)}
+   }else if(monk){as(MAT.skin,()=>{rod(skin,[0,-.491,0],[0,-.66,0],.046,.034,10);orb(skin,0,-.684,.037,.04,.03,.1)});box(wood,0,-.716,.038,.09,.02,.22)}
+   else{
+    if(woman)as(MAT.skin,()=>loft(skin,[[-.66,.03,.034],[-.5,.042,.047,-.006],[-.36,.046,.048],[-.2,.058,.06],[0,.066,.07]],12));
+    else as(MAT.cloth,()=>loft(trousers,[[-.655,.052,.058],[-.5,.056,.062,-.003],[-.34,.062,.068],[-.15,.078,.084],[0,.08,.092],[.04,.05,.06]],12));
+    orb(ink,0,-.672,.035,.042,.04,.112);box(cream,0,-.713,.034,.082,.022,.232)
+   }
   }
   const sh=shadow();parts.push(sh);
   const speed=monk?.7:rr(.83,1.4),offset=rr(0,90)+(i*17.361)%38,legs=[];
@@ -317,7 +375,7 @@ function townLife({leaf,can,plan,routes,sign,bay,T,list,make,face,rod,box,ball,l
     if(arm&&vendor==='music')a=d===1?-1.34:-.53+.17*sin(9*t);
     if(arm&&vendor==='artist'&&d===1)a=-.88+.143*cos(4*t);
     if(arm&&flinch)a+=(-1.79-a)*flinch;
-    q.matrix.copy(body.matrix).multiply(new M().makeTranslation((arm?.232:.104)*d,arm?1.197:.733,0)).multiply(new M().makeRotationX(a))
+    q.matrix.copy(body.matrix).multiply(new M().makeTranslation((arm?.176:.079)*d,arm?1.203:.733,0)).multiply(new M().makeRotationX(a))
    }
    sh.matrix.makeTranslation(x,h+.045,z)
   };return npc
@@ -564,17 +622,34 @@ function townLife({leaf,can,plan,routes,sign,bay,T,list,make,face,rod,box,ball,l
  }
  const police=automobile(5,0x162945),units=Array.from({length:7},()=>automobile(5,0x162945)),chases=Array.from({length:8},()=>automobile(5,0x162945));
  // The pursuing officer is a separate animated figure, not the police vehicle.
+ // Every officer shares the first one's model and only moves separately.
+ const officerModel=[];
+ function officerPart(k,draw,used=0){
+  const part=make(true),model=officerModel[k];
+  if(!model){draw();officerModel[k]=part}
+  else{for(const f of ['xyz','idx','uv','colors','norm','kind'])part[f]=model[f];aside(()=>{},used)}
+  return part
+ }
  function makeOfficer(){
- const officerBody=make(true),uniform=0x253c66,skin=0xb8734d;
- box(uniform,0,1.04,0,.48,.65,.27);box(0x151d30,0,.74,0,.47,.09,.29);
- ball(skin,0,1.55,0,.19,.23,.18,10,8,0);
- box(0x172941,0,1.75,0,.41,.12,.37);box(0x172941,0,1.70,.18,.40,.045,.18);
- box(0xe6bc55,.13,1.22,.143,.055,.07,.02);
+ const uniform=0x253c66,skin=0xb8734d;
+ const officerBody=officerPart(0,()=>{
+ as(MAT.cloth,()=>loft(uniform,[[.7,.158,.112],[.84,.155,.11],[.98,.165,.114],[1.12,.188,.122],[1.2,.19,.11],[1.255,.165,.09],[1.3,.1,.074],[1.325,.062,.06]],16));
+ as(MAT.rubber,()=>loft(0x151d30,[[.765,.162,.117],[.81,.161,.116]],16));
+  as(MAT.skin,()=>{
+  loft(skin,[[1.29,.062,.06,-.006],[1.36,.053,.055,-.006],[1.44,.055,.059,-.004]],14)});
+ aside(()=>headOf(1.507,skin,0x1c1518,{shape:0,tache:true}),180);
+ // Peaked cap.
+ as(MAT.cloth,()=>loft(0x172941,[[1.571,.094,.108,-.003],[1.6,.095,.11,-.003],[1.622,.116,.132],[1.642,.112,.128],[1.654,.001,.001]],18));
+ as(MAT.rubber,()=>loft(0x10151f,[[1.566,.072,.05,.09],[1.572,.076,.054,.092]],14));
+ box(0xe6bc55,0,1.6,.109,.022,.026,.006);box(0xe6bc55,.085,1.17,.113,.036,.046,.008);
+ },180);
  const officerLimbs=[];
  for(const side of [-1,1])for(const arm of [true,false]){
-  const part=make(true);officerLimbs.push({part,side,arm});
-  if(arm){rod(uniform,[0,0,0],[0,-.35,0],.075,.065,8);ball(skin,0,-.40,0,.065,.075,.065,8,6,0)}
-  else{rod(0x1a2944,[0,0,0],[0,-.57,0],.09,.07,8);box(0x171d28,0,-.61,.045,.16,.12,.27)}
+  const part=officerPart(officerLimbs.length+1,()=>{
+  if(arm){as(MAT.cloth,()=>loft(uniform,[[-.47,.036,.036],[-.3,.044,.044],[-.1,.053,.056],[0,.054,.06],[.03,.036,.044],[.043,.001,.001]],12));
+   as(MAT.skin,()=>aside(()=>{ball(skin,0,-.51,.004,.016,.045,.034,10,7,0);for(let k=0;k<4;k++)rod(skin,[0,-.54,-.02+k*.0155],[-.01*side,-.6+.01*abs(k-1.3),-.016+k*.0135],.0088,.0068,6)},112))}
+  else{as(MAT.cloth,()=>loft(0x1a2944,[[-.6,.054,.06],[-.34,.064,.07],[-.12,.08,.086],[0,.082,.094],[.04,.05,.06]],12));aside(()=>ball(0x171d28,0,-.63,.035,.044,.042,.115,12,8,0));box(0x171d28,0,-.67,.035,.088,.022,.24)}
+  },arm?112:0);officerLimbs.push({part,side,arm});
  }
  return function drawOfficer(foot,time){
   const visible=!!foot;
@@ -588,7 +663,7 @@ function townLife({leaf,can,plan,routes,sign,bay,T,list,make,face,rod,box,ball,l
   for(const {part,side,arm} of officerLimbs){
    const attacking=!foot.defeated&&(foot.striking||foot.strike&&performance.now()-foot.strike<500);
    const swing=foot.signalling&&arm&&side===1?-2.1+.27*sin(time*4):foot.defeated?0:attacking&&arm&&side>0?-1.5:sin(foot.walk||0)*side*(arm?.45:-.55);
-   part.matrix.copy(officerBody.matrix).multiply(new M().makeTranslation(side*(arm?.30:.13),arm?1.28:.69,0)).multiply(new M().makeRotationX(swing))
+   part.matrix.copy(officerBody.matrix).multiply(new M().makeTranslation(side*(arm?.192:.082),arm?1.235:.69,0)).multiply(new M().makeRotationX(swing))
   }
  }}
  const drawOfficer=makeOfficer(),remoteOfficers=Array.from({length:8},()=>makeOfficer());
@@ -597,13 +672,14 @@ function townLife({leaf,can,plan,routes,sign,bay,T,list,make,face,rod,box,ball,l
  const checks=Array.from({length:8},()=>[makeOfficer(),makeOfficer()]);
  const fares=threeWheelers.map(()=>[0,-.42,.42].map((x,i)=>{
   const q=make(true),skin=[0xa55f38,0xd79056,0x8c492d][i],cloth=[0xffbf41,0x4a94c1,0xe6786c][i];
-  ball(cloth,x,1.19,-.55,.198,.31,.151);
-  ball(skin,x,1.61,-.54,.147,.188,.139);
-  ball(ink,x,1.72,-.57,.155,.106,.157);
+  ball(cloth,x,1.19,-.55,.165,.3,.115);
+  ball(skin,x,1.5,-.55,.05,.08,.05);
+  as(MAT.hair,()=>ball(ink,x,1.66,-.575,.07,.05,.07));
+  aside(()=>{const at=q.xyz.length;headOf(1.61,skin,ink,{shape:i%2,beard:i===1});for(let k=at;k<q.xyz.length;k+=3){q.xyz[k]+=x;q.xyz[k+2]-=.545}});
   for(const d of [-1,1]){
-   ball(ink,x+d*.064,1.62,-.412,.014);
-   rod(skin,[x+d*.167,1.29,-.52],[x+d*.15,1.08,-.26],.046);
-   rod(ink,[x+d*.09,.94,-.52],[x+d*.09,.92,-.22],.082)
+   ball(ink,x+d*.05,1.6,-.56,.008);
+   rod(skin,[x+d*.15,1.31,-.52],[x+d*.13,1.08,-.26],.038,.03,8);
+   rod(ink,[x+d*.08,.94,-.52],[x+d*.08,.92,-.22],.07,.06,8)
   }
   return q
  }));

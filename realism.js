@@ -78,6 +78,12 @@ function valleyRealism(T,renderer,world,view,land){
    float d=nh*nh*(a2-1.)+1.,k=a*.5;
    return (f0+(1.-f0)*pow(1.-max(dot(v,h),0.),5.))*(a2/(d*d))*nl/((nl*(1.-k)+k)*(nv*(1.-k)+k)*4.);
   }
+  // Light glances off hair in a band across the strands.
+  float sheen(vec3 n,vec3 v,vec3 l,float strand){
+   vec3 t=normalize(vec3(0.,1.,0.)-n*n.y+vec3(.001));t=normalize(t+n*(strand-.5)*.55);
+   float d=dot(t,normalize(l+v));
+   return pow(sqrt(max(0.,1.-d*d)),70.)*max(0.,dot(n,l)+.25);
+  }
   vec3 clouds(vec3 d,vec3 sky){
    if(d.y<.015)return sky;
    vec2 p=d.xz/(d.y+.16)*1.15+vec2(wind*.0035,wind*.0012);
@@ -121,7 +127,7 @@ function valleyRealism(T,renderer,world,view,land){
   if(dot(n,plane)<0.)n=-n;
   vec3 ln=dot(vLocalFacet,vLocalFacet)>.2?normalize(vLocalFacet):normalize(cross(dFdx(vLocal),dFdy(vLocal)));
   vec3 albedo=lin(vDay);
-  float grey=dot(albedo,vec3(.2126,.7152,.0722)),pool=0.;
+  float grey=dot(albedo,vec3(.2126,.7152,.0722)),pool=0.,strand=0.;
   vec2 plan=point.xz;
   ${house?'':`
   bool wet=k==${MAT.water}||k==0&&(abs(point.y-.075)<.014&&(length(point.xz-vec2(-9.,-361.))<11.99||length((point.xz-vec2(334.,261.))/vec2(26.,16.))<1.02));
@@ -156,7 +162,16 @@ function valleyRealism(T,renderer,world,view,land){
   else if(k==${MAT.paint}){rough=.24;bump=0.;albedo*=.85;}
   else if(k==${MAT.cloth}){layer=7.;span=.22;rough=.93;bump=.35;}
   else if(k==${MAT.leaf}){layer=3.;span=.7;rough=.8;albedo*=vec3(.62,.7,.5);}
-  else if(k==${MAT.skin}){rough=.52;bump=0.;}
+  else if(k==${MAT.skin}){
+   // Fine variation in tone and shine keeps skin from looking like plastic.
+   float tone=noise(vLocal.xy*46.+vLocal.z*31.),pores=noise(vLocal.yz*520.+vLocal.x*410.);
+   albedo*=mix(vec3(.93,.9,.88),vec3(1.06,1.04,1.03),tone)*(.965+.07*pores);rough=.47+.12*pores;bump=0.;albedo=mix(albedo,vec3(grey),.16);
+  }
+  else if(k==${MAT.hair}){
+   // Strands run mostly downwards; break the colour up along them.
+   strand=noise(vec2((vLocal.x+vLocal.z*.7)*330.,vLocal.y*14.))*.6+noise(vec2((vLocal.z-vLocal.x*.6)*640.,vLocal.y*24.))*.4;
+   albedo*=.55+.8*strand;rough=.62;bump=0.;
+  }
   else if(k==${MAT.smooth}){rough=.42;bump=0.;}
   ${b.ground?`else if(k==${MAT.turf}){
    // Blend grass, dry patches and bare soil from the painted ground colour.
@@ -220,10 +235,11 @@ function valleyRealism(T,renderer,world,view,land){
     vec3 L=roomLamps[i].xyz-point;float d2=dot(L,L);L=normalize(L);
     float w=roomLamps[i].w/(1.+d2*.35);
     relief+=(dot(n,L)-dot(smoothFace,L))*w*1.5;
-    shine+=w*vec3(1.,.72,.42)*min(gloss(n,sight,L,f0,max(rough,.16)),vec3(4.));
+    if(k==${MAT.hair})shine+=w*vec3(1.,.8,.6)*sheen(n,sight,L,strand)*.09;
+    else shine+=w*vec3(1.,.72,.42)*min(gloss(n,sight,L,f0,max(rough,.16)),vec3(4.));
    }
    float tone=max(.05,dot(lin(vDay),vec3(.2126,.7152,.0722)));
-   vec3 weather=k==${MAT.skin}||k==${MAT.smooth}||${textured}?vec3(1.):clamp(vec3(dot(albedo,vec3(.2126,.7152,.0722))/tone),.55,1.35);
+   vec3 weather=k==${MAT.smooth}||${textured}?vec3(1.):clamp(vec3(dot(albedo,vec3(.2126,.7152,.0722))/tone),.55,1.35);
    c=mix(vec3(dot(baked,vec3(.2126,.7152,.0722))),baked,.97)*weather*clamp(relief,.45,1.6)*ao*1.62;
    c+=shine*1.4+horizon*envGain(f0,rough,nv)*.1;
    float ndl=max(dot(n,sunBeam),0.);
@@ -237,7 +253,8 @@ function valleyRealism(T,renderer,world,view,land){
   vec3 direct=sunLight*shade;
   c=matte*(direct*ndl+fill);
   if(k==${MAT.skin})c+=matte*direct*vec3(.22,.07,.04)*(1.-ndl);
-  c+=direct*min(gloss(n,sight,sunBeam,f0,max(rough,.09)),vec3(9.));
+  if(k==${MAT.hair})c+=direct*vec3(1.,.86,.7)*sheen(n,sight,sunBeam,strand)*.07;
+  else c+=direct*min(gloss(n,sight,sunBeam,f0,max(rough,.09)),vec3(9.));
   vec3 mirror=reflect(-sight,n);
   vec3 around=mix(skyTone(mirror),fill,rough*rough);
   float open=mix(.32,1.,smoothstep(-.1,.35,mirror.y));

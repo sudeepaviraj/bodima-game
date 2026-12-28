@@ -16,7 +16,7 @@ function castView(T,model,rasterize){
    if(q.base===body)modelToWorld=bodySpace;
    else if(shoulders.includes(q.base)){
     const s=shoulders.indexOf(q.base)?1:-1;
-    modelToWorld=new T.Matrix4().makeRotationZ(.19*s).setPosition(.216*s,.4,0).multiply(q.inverse);
+    modelToWorld=new T.Matrix4().makeRotationZ(.12*s).setPosition(.176*s,.4,0).multiply(q.inverse);
    }else{
     let parent=q.base;while(parent&&parent!==neck)parent=parent.parent;
     if(!parent)continue;
@@ -31,9 +31,10 @@ function castView(T,model,rasterize){
     let gain=.514+.12*n.y+.52*light+.104*facing;
     let cool=71*edge*edge,warm=10*light;
     if(mat===2){gain+=.09;warm+=7*(1-light)}
+    if(mat===4){cool*=.55;gain+=.3*Math.pow(light,6)}
     if(mat===3){warm=cool=0;gain=1}
     if(mat===1)cool+=43*Math.pow(light,9);
-    if(pt.y<.55&&Math.abs(pt.x)<.133)gain*=.81;
+    if(pt.y<.6&&pt.y>.49&&Math.abs(pt.x)<.07)gain*=.81;
     colors[i]=clamp(r*gain+warm+cool*.7);
     colors[i+1]=clamp(g*gain+warm*.62+cool*.91);
     colors[i+2]=clamp(b*gain+cool+6*(1-light));
@@ -45,9 +46,9 @@ function castView(T,model,rasterize){
  // Store the initial transforms before the simulation first advances.
  for(const a of model.life.actors)cache.set(a,prepare(a));
  return function paint(canvas,a,angle=0,size=352){
-  const view=new T.PerspectiveCamera(27.8,1,.044,6);
-  view.position.set(Math.sin(angle)*1.92,.782,Math.cos(angle)*1.92);
-  view.up.copy(up);view.lookAt(0,.768,0);view.updateMatrixWorld();
+  const view=new T.PerspectiveCamera(12.6,1,.044,6);
+  view.position.set(Math.sin(angle)*1.92,.72,Math.cos(angle)*1.92);
+  view.up.copy(up);view.lookAt(0,.652,0);view.updateMatrixWorld();
   const engine=rasterize(canvas,cache.get(a),true);
   engine.resize(size,size);engine.draw(view,true);
  }

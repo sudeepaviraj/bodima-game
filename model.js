@@ -406,49 +406,61 @@ const {profiles,people,head}=(typeof module!=='undefined'?require('./residents.j
  T,group,shape,ell,cyl,tor,line,rod,rig,skinTint
 });
 function skinTint(c,k){return [0,2,4].map(i=>Math.min(255,Math.round(parseInt(c.slice(i,i+2),16)*k)).toString(16).padStart(2,'0')).join('')}
+// Smooth body shapes: rows of [height, half width, half depth, forward shift].
+const loftRow=(rows,y)=>{
+ let i=0;while(i<rows.length-2&&rows[i+1][0]<y)i++;
+ const at=(j,k)=>rows[max(0,min(rows.length-1,j))][k]??0,t=max(0,min(1,(y-rows[i][0])/(rows[i+1][0]-rows[i][0])));
+ return [y,...[1,2,3].map(k=>{
+  const a=at(i-1,k),b=at(i,k),c=at(i+1,k),d=at(i+2,k);
+  const v=b+.5*t*(c-a+t*(2*a-5*b+4*c-d+t*(3*(b-c)+d-a)));
+  return k===3?v:max(.0004,v)
+ })]
+};
+function loft(g,c,rows,mat=0,n=18,folds=0,steps=3){
+ const pos=[],uv=[],idx=[],levels=[];
+ rows.forEach((q,i)=>{if(i)for(let j=1;j<=steps;j++){const a=rows[i-1][0];levels.push(loftRow(rows,a+(q[0]-a)*j/steps))}else levels.push(loftRow(rows,q[0]))});
+ levels.forEach(([y,w,d,z],j)=>{
+  for(let i=0;i<n;i++){
+   const a=i*2*pi/n,fold=folds*sin(a*5+y*19+2*sin(a*2))*min(1,w*9)*(.4+.6*min(1,max(0,(.36-y)*4)));
+   pos.push(sin(a)*(w+fold),y,z+cos(a)*(d+fold));uv.push(i/n,j/levels.length);
+   if(j<levels.length-1){const b=j*n+i,e=j*n+(i+1)%n;idx.push(b,e,b+n,e,e+n,b+n)}
+  }
+ });
+ const b=new T.BufferGeometry();b.setIndex(idx);b.setAttribute('position',new T.Float32BufferAttribute(pos,3));b.setAttribute('uv',new T.Float32BufferAttribute(uv,2));b.computeVertexNormals();
+ return shape(g,b,c,0,0,0,mat)
+}
+const SHIRT=[[-.057,.175,.118,.003],[-.05,.195,.145,.003],[.02,.184,.133,.001],[.09,.166,.112,0],[.16,.161,.107,0],[.26,.178,.115,.002],[.35,.194,.118,.002],[.415,.186,.104,-.004],[.455,.15,.086,-.01],[.487,.105,.076,-.012],[.507,.074,.069,-.011],[.51,.05,.05,-.011]];
 function torso(p,id,y,tilt=0){
  const [sk,shirt]=people[id],body=group(p,0,y,0);body.rotation.x=tilt;
- const jersey=ell(body,shirt,0,.23,0,.222,.295,.154,0,20,14);
- warp(jersey,(x,y,z)=>[x*(1+.103*y+.39*y*y),y,z*(1+.42*y*y)]);
- ell(body,shirt,0,.399,0,.233,.126,.118,0,20,10);
- cyl(body,sk,0,.564,0,.085,.235,.094,2);
- tor(body,skinTint(shirt,.65),0,.501,.018,.094,.017).rotation.x=pi/2;
+loft(body,shirt,SHIRT,0,28,.0045);
+ cyl(body,sk,0,.52,-.01,.056,.13,.062,2,20);
+ // Anything printed on the shirt sits on its surface.
+ const at=(x,y,lift=.002)=>{const [,w,d,z]=loftRow(SHIRT,y);return [x,y,z+d*Math.pow(max(0,1-(x/w)**2),.5)+lift]};
+ const drawn=pts=>pts.map(p=>at(...p));
+ const badge=(c,x,y,r,lift=.002,mat=0)=>{const p=at(x,y,lift);return ell(body,c,p[0],p[1],p[2],r,r,.004,mat,18,8)};
+ const band=(c,y,w)=>loft(body,c,[-.5,0,.5].map(k=>{const q=loftRow(SHIRT,y+k*w);return [q[0],q[1]+.0022,q[2]+.0022,q[3]]}),0,28,.0045);
+ tor(body,skinTint(shirt,.7),0,.505,-.011,.069,.0078,0,24,8).rotation.x=pi/2;
  // Clothing accents from the portraits. The casual outfits suit a night at home.
  if(id===0){
-  cyl(body,sk,0,.5,.073,.048,.076,.019,2).rotation.x=-.92;
-  line(body,'d2d7de',[[-.09,.515,.042],[-.071,.482,.095],[0,.415,.139],[.071,.482,.095],[.09,.515,.042]],.0034,1);
-  for(let [c,r,d] of [['d5d6d5',.027,.146],['22629a',.023,.153],['badbd3',.013,.159],['263749',.007,.162]])ell(body,c,0,.398,d,r,r,.006,1);
-  for(let i of [-1,1])ell(body,'245277',.091*i,.488,.089,.034,.073,.02).rotation.z=.77*i
+  line(body,'d2d7de',[[-.056,.484,.03],...drawn([[-.043,.445],[0,.386],[.043,.445]]),[.056,.484,.03]],.0018,1,20,6);
+  for(let [c,r,d] of [['d5d6d5',.0155,.003],['22629a',.013,.005],['badbd3',.0075,.007],['263749',.004,.009]])badge(c,0,.374,r,d,1)
  }else if(id===2){
   for(let side of [-1,1]){
-   line(body,'2095d6',[[0,.415,.136],[side*.086,.465,.11],[side*.165,.473,.062]],.012);
-   line(body,'3fb4e1',[[side*.187,.391,.077],[side*.17,.301,.107],[side*.205,.207,.066]],.008)
+   line(body,'2095d6',drawn([[0,.425],[side*.06,.452],[side*.11,.448]]),.0055);
+   line(body,'3fb4e1',drawn([[side*.142,.385],[side*.128,.3],[side*.148,.2]]),.0045)
   }
-  tor(body,white,-.095,.35,.141,.034,.005,0,14).rotation.y=-.26;
-  box(body,'4cbeea',-.095,.349,.143,.027,.027,.007).rotation.z=pi/4;
+  const p=at(-.072,.36);tor(body,white,...p,.021,.0026,0,16).rotation.y=-.3;
+  badge('4cbeea',-.072,.36,.01)
  }else if(id===4||id===6){
-  const bands=id===4?[[.38,.052,'eee1d5'],[.26,.052,'eee1d5'],[.14,.052,'eee1d5'],[.02,.046,'eee1d5']]:[[.35,.108,'fff4de'],[.212,.035,'fff4de'],[.137,.062,'dc3b39']];
-  for(let [y,w,c] of bands){
-   let panel=shape(body,new T.CylinderGeometry(1,1,1,36,6,true),c,0,y,0);panel.scale.y=w;
-   warp(panel,(x,h,z)=>{
-    const t=(y+h*w-.23)/.295,k=sqrt(max(.01,1-t*t));
-    return [x*(.222*(1+.103*t+.39*t*t)*k+.004),h,z*(.154*(1+.42*t*t)*k+.004)]
-   })
-  }
-  for(let i of [-1,1])ell(body,shirt,.087*i,.472,.097,.038,.072,.02).rotation.z=.83*i
+  for(const [c,y,w] of id===4?[['eee1d5',.36,.05],['eee1d5',.255,.05],['eee1d5',.15,.05],['eee1d5',.045,.05]]:[['fff4de',.335,.1],['fff4de',.212,.035],['dc3b39',.137,.06]])band(c,y,w)
  }else if(id===8){
   // A little crescent and two stars on Panaa's T-shirt.
-  ell(body,'f9d78f',-.096,.343,.141,.037,.037,.007,0,18,10);
-  ell(body,shirt,-.108,.355,.146,.032,.032,.006,0,18,10);
-  for(let [x,y] of [[-.132,.379],[-.091,.395]]){
-   line(body,white,[[x-.009,y,.137],[x+.009,y,.137]],.002);
-   line(body,white,[[x,y-.012,.137],[x,y+.012,.137]],.002)
-  }
+  badge('f9d78f',-.07,.35,.023);badge(shirt,-.078,.357,.02,.0045);
+  for(let [x,y] of [[-.096,.375],[-.066,.386]])badge(white,x,y,.0045)
  }else if(id===7){
-  for(let j=0;j<2;j++)line(body,white,[[-.203,.356-j*.04,.081],[-.106,.361-j*.04,.138],[0,.361-j*.04,.152],[.106,.361-j*.04,.138],[.203,.356-j*.04,.081]],.012)
+  band(white,.35,.017);band(white,.312,.017)
  }else{
-  ell(body,skinTint(shirt,.77),-.09,.372,.139,.042,.042,.01).rotation.y=-.3;
-  ell(body,'ffdc91',-.09,.38,.148,.022,.022,.005).rotation.y=-.3
+  badge(skinTint(shirt,.77),-.07,.37,.024);badge('ffdc91',-.07,.373,.0125,.005)
  }
  return body
 }
@@ -564,7 +576,7 @@ for(let n=0;n<2;n++){
 for(let j=0;j<3;j++)bag(-2.411,.896,-.549-j*.622,pi/2,['304542','252038','334665'][j])
 
 const petLife=(typeof module!=='undefined'?require('./cat.js'):houseCat)({T,cat,catHead,eyes,catTarget,group,ell,rod,fur,obstacles:[...walls,...blocks]});
-const life=(typeof module!=='undefined'?require('./life.js'):houseLife)({T,scene,people,group,rig,ell,rod,cyl,box,tor,torso,head,mug,pic,hit,targets,beds,petLife,gate});
+const life=(typeof module!=='undefined'?require('./life.js'):houseLife)({loft,T,scene,people,group,rig,ell,rod,cyl,box,tor,torso,head,mug,pic,hit,targets,beds,petLife,gate});
 scene.updateMatrixWorld(true);
 // Collapse the props into spatial batches, leaving animated parts articulated.
 const chunks=new Map(),items=[];let total=0;

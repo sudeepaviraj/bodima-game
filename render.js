@@ -14,6 +14,7 @@ function renderHouse(T,canvas,model,lights,bytes,terrain){
   q.kind=Uint8Array.from(q.codes,code=>{
    const mat=code>>>24,c=code&0xffffff,id=surfaces.id;
    if(mat===2)return id.skin;
+   if(mat===4)return id.hair;
    if(q.dynamic)return mat?id.smooth:id.cloth;
    if(mat)return surfaces.guess(c)===id.metal?id.metal:id.smooth;
    return surfaces.guess(c)

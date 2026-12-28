@@ -2,6 +2,8 @@
 // Local coordinates in metres, with the face looking down +Z.
 // Profile widths, jaw, hair, expression and accessories are individual to each resident.
 function residents({T,group,shape,ell,cyl,tor,line,rod,rig,skinTint}){
+ const faces=typeof module!=='undefined'?require('./faces.js'):valleyFaces,{bump}=faces;
+ const HAIR=4; // material number for hair and beards
  const {PI:pi,cos,sin,sqrt,abs,min,max,pow,exp}=Math;
  const vec=(...p)=>new T.Vector3(...p), lerp=(a,b,t)=>a+(b-a)*t;
  const sat=t=>max(0,min(1,t)),smooth=t=>sat(t)**2*(3-2*sat(t));
@@ -67,32 +69,16 @@ function residents({T,group,shape,ell,cyl,tor,line,rod,rig,skinTint}){
    return a.clone().addScaledVector(b,cos(u*2*pi)).addScaledVector(c,sin(u*2*pi)).toArray()
   },mat,true)
  }
- function interpolate(rows,y,k){
-  let i=0;
-  while(i<rows.length-2&&rows[i+1][0]<y)i++;
-  const a=rows[max(0,i-1)],b=rows[i],c=rows[i+1],d=rows[min(i+2,rows.length-1)];
-  const length=c[0]-b[0],t=sat((y-b[0])/length);
-  const slope1=(c[k]-a[k])/(c[0]-a[0]),slope2=(d[k]-b[k])/(d[0]-b[0]);
-  return lerp(b[k],c[k],smooth(t))+t*(1-t)*length*((1-t)*slope1-t*slope2)
- }
+ const mixTint=(a,b,k)=>[0,2,4].map(i=>Math.round(lerp(parseInt(a.slice(i,i+2),16),parseInt(b.slice(i,i+2),16),k)).toString(16).padStart(2,'0')).join('');
  function head(body,x,y,z,id,look=0,pitch=.095){
-  const a=profiles[id],sk=a.skin,hc=a.hair,lip=skinTint(sk,.68),ink='241821';
-  const neck=group(body,x,y,z),f=group(neck,0,.239,.009);
-  f.scale.set(a.width,a.height,1);
-  const J=a.jaw;
-  const profile=[
-   [-.237,.001,.069,.069],[-.231,.055,.12,.012],[-.208,.108*J,.16,-.055],
-   [-.174,.147*J,.182,-.103],[-.121,.177*J,.194,-.15],[-.059,.197,.194,-.179],
-   [.001,.2,.186,-.19],[.086,.197,.189,-.193],[.157,.174,.159,-.172],
-   [.211,.128,.107,-.126],[.244,.068,.048,-.072],[.255,.001,-.009,-.009]
-  ];
-  function skin(theta,h,offset=0){
-   const s=sin(theta),c=cos(theta),w=interpolate(profile,h,1),front=interpolate(profile,h,2),back=interpolate(profile,h,3);
-   const cheek=.012*exp(-(((h+.057)/.061)**2+((abs(theta)-.59)/.294)**2));
-   const depth=(front+back)*.5+(front-back)*.5*c+(c>0?.038*s*s*c:0);
-   return [s*(w+offset),h,depth+offset*c+cheek]
-  }
-  grid(f,sk,40,34,(u,t)=>skin((u-.5)*2*pi,.009-.246*cos(pi*t)),2,true);
+  const a=profiles[id],sk=a.skin,hc=a.hair,ink='241821';
+  // Faces are modelled at twice life size, then scaled to an adult head.
+  const neck=group(body,x,y,z),f=group(neck,0,.137,.008);
+  f.scale.set(a.width*.435,a.height*.5,.5);
+  const {skin,on}=faces.sculpt(a);
+  grid(f,sk,84,92,(u,t)=>skin(...faces.column(u,t)),2,true);
+  // The visible part of the neck turns with the head.
+  cyl(neck,sk,0,.012,-.014,.051,.15,.058,2,20);
   for(let s of [-1,1]){
    const ear=group(f,s*.202,-.031,-.004,s*.55);
    ell(ear,sk,0,0,0,.041,.066,.028,2,14,9).rotation.z=-s*.27;
@@ -110,7 +96,7 @@ function residents({T,group,shape,ell,cyl,tor,line,rod,rig,skinTint}){
   const beardColor=['32252a','483033','462d2c','291e23','302326','241b22','2d2329','291f25','423034'][id];
   if(a.beard){
    const rise=[.188,.19,.211,.201,.168,.161,.18,.162,.193][id];
-   grid(f,beardColor,44,14,(u,t)=>{
+   grid(f,beardColor,52,18,(u,t)=>{
     let theta=(u-.5)*3.53,k=abs(theta),mid=smooth((k-.23)/.55);
     let edge=-lerp(rise,a.edge,mid)+(.045+a.edge*.4)*smooth((k-.914)/.51);
     edge+=.038*exp(-(((k-1.396)/.14)**2));
@@ -119,102 +105,93 @@ function residents({T,group,shape,ell,cyl,tor,line,rod,rig,skinTint}){
     let p=skin(theta,h,offset);
     p[1]-=a.chin*(1-t)**1.24;
     p[0]*=1-.24*smooth((k-1.43)/.32);
-    p[2]+=(.002+.017*(1-t))*cos(theta);
+    p[2]+=(.002+.012*(1-t))*cos(theta);
     return p
-   });
-   ell(f,beardColor,0,-.217-a.chin*.55,.067,.088,.027+a.chin*.48,.092,0,17,9);
+   },HAIR);
+   ell(f,beardColor,0,-.217-a.chin*.55,.067,.088,.027+a.chin*.48,.092,HAIR,17,9);
    for(let s of [-1,1]){
-    sweep(f,beardColor,[[.161*s,-.13,.088],[.193*s,-.058,.057],[.197*s,-.024,.048],[.198*s,.052,.035]],.017,.012,[s,0,0]);
+    sweep(f,beardColor,[[.161*s,-.13,.088],[.193*s,-.058,.057],[.197*s,-.024,.048],[.198*s,.052,.035]],.015,.009,[s,0,0],HAIR);
    }
-  }else{
-   sweep(f,'503434',[[-.117,-.198,.096],[-.058,-.214,.136],[0,-.221,.14],[.061,-.214,.136],[.117,-.198,.102]],.013,.009);
-   ell(f,'452e30',0,-.202,.163,.028,.009,.004)
   }
   // Upper and lower eyelids, warm irises, catchlights and articulated brows.
   for(let s of [-1,1]){
-   const e=group(f,s*a.space,-.009,.175,s*.285);
-   const eye=group(e);eye.scale.y=.871*a.eyes;
-   ell(eye,'fff3df',0,0,.002,.05,.045,.024,2,20,12);
-   const iris=group(eye,-s*.007,.002,.022);
-   ell(iris,'24141d',0,0,0,.031,.035,.009,0,18,10);
-   ell(iris,a.iris,0,-.002,.003,.029,.031,.01,1,18,10);
-   ell(iris,'15111b',0,.003,.008,.022,.026,.008,0,14,9);
-   ell(iris,'fffcf0',-.01,.014,.015,.008,.008,.004,3,8,5);
-   ell(iris,'eacdb2',.01,-.011,.016,.003,.003,.002,3,6,4);
-   sweep(eye,ink,[[-.053,0,-.004],[-.03,.033,.014],[.002,.042,.013],[.031,.033,.012],[.054,.004,-.004]],.005,.004);
-   sweep(eye,skinTint(sk,.88),[[-.044,-.012,-.001],[0,-.043,.012],[.044,-.012,-.008]],.003,.002);
-   const brow=group(e,0,.06,-.003);
-   sweep(brow,hc,[[-s*.067,-a.tilt,-.008],[-s*.035,.004,.01],[.006*s,a.arch,.01],[.036*s,a.arch-.003,.006],[s*.072,-.007,-.016]],a.brow,.009,[0,0,1],0,12,8,.43);
-   rig(brow,t=>{brow.position.y=.058+.008*(body.userData.speaking||0)*(.56+.44*sin(t*6+id))-.008*(body.userData.sleep||0)});
+   const E=on(s*a.space*.95,-.004),e=group(f,E[0],E[1],E[2]+.001,s*.2);
+   const eye=group(e),up=.0168*a.eyes,low=.0105*a.eyes,half=.0355;
+   const rim=(x,h,y=0,z=0)=>[x*half,h*(1-pow(abs(x),2.2))+y+.0035*x*s,.0115*(1-x*x)-.003+z];
+   grid(eye,'e9ded2',16,8,(u,t)=>{const x=u*2-1;return rim(x,lerp(-low,up,t))},1);
+   const iris=group(eye,-s*.0015,.0015,.0083);
+   ell(iris,'2b1c1b',0,0,0,.0168,.0148,.0036,1,20,8);
+   ell(iris,a.iris,0,-.0003,.0008,.0148,.0129,.0036,1,20,8);
+   ell(iris,'0b080c',0,0,.002,.0074,.0065,.003,1,14,7);
+   ell(iris,'fffdf6',-.0052,.0052,.0042,.0026,.0023,.0012,3,8,5);
+   const edge=(h,y,z)=>[-1,-.72,-.36,0,.36,.72,1].map(x=>rim(x,h,y,z));
+   sweep(eye,ink,edge(up,.0004,.001),.0026,.0024,[0,0,1],0,14,6,.4);
+   sweep(eye,skinTint(sk,.74),edge(-low,-.0008,.0002),.0013,.0013,[0,0,1],2,12,5,.4);
+   // Skin folds above and below the eye.
+   sweep(e,skinTint(sk,.95),edge(up,.0062,-.0008),.0066,.0052,[0,0,1],2,14,8,.45);
+   sweep(e,skinTint(sk,.7),edge(up*1.06,.0128,-.0022),.0012,.0016,[0,0,1],2,14,5,.5);
+   sweep(e,skinTint(sk,.94),edge(-low,-.0055,-.0022),.0046,.0036,[0,0,1],2,12,7,.5);
+   const brow=group(f),B=(d,h)=>{const p=on(s*(a.space*.95+d),.0375+h,.0015);return p};
+   sweep(brow,hc,[B(-.047,.0035-a.tilt*.25),B(-.026,.0055),B(.004,.004+a.arch*.42),B(.03,a.arch*.42),B(.057,-.009)],a.brow*.66,.0046,[0,0,1],HAIR,16,8,.4);
+   rig(brow,t=>{brow.position.y=.006*(body.userData.speaking||0)*(.56+.44*sin(t*6+id))-.005*(body.userData.sleep||0)});
    const shut=t=>max(body.userData.sleep||0,1-abs((t+id*1.18)%4.7-.095)*11);
    rig(eye,t=>{
     const close=shut(t);
-    eye.scale.y=.871*a.eyes*(1-.972*close);eye.scale.z=1-.92*close;eye.position.z=.004*close;
-    iris.position.x=-s*.007+sin(t*2+id)*.003
+    eye.scale.y=1-.96*close;eye.scale.z=1-.9*close;eye.position.y=-.004*close;
+    iris.position.x=-s*.0015+sin(t*2+id)*.0022
    });
-   const lid=line(e,ink,[[-.043,0,.008],[0,-.012,.011],[.043,.001,.007]],.0046);
+   const lid=line(e,ink,[[-.034,-.003,.001],[0,-.0085,.0105],[.034,-.003,.001]],.0024);
    lid.userData.lid=true;rig(lid,t=>lid.scale.setScalar(max(.001,(shut(t)-.73)/.27)));
    if(a.frames){
     const wire=a.frames==='wire',clear=a.frames==='crystal';
-    const color=clear?'c2d1dc':wire?'54413b':'1b1d29',r=wire?.0032:.0065;
-    const rim=group(e,0,-.002,.052,-.164*s),pts=[];
+    const color=clear?'c2d1dc':wire?'54413b':'1b1d29',r=wire?.0028:.0048;
+    const rim=group(e,0,-.007,.034,-.13*s),pts=[];
     for(let i=0;i<=28;i++){
      let b=pi*2*i/28,c=cos(b),d=sin(b);
-     const w=clear?.074:.069,h=clear?.054:.061;
+     const w=clear?.066:.061,h=clear?.043:.049;
      pts.push([w*Math.sign(c)*pow(abs(c),clear?.53:wire?.85:.91)*(1+.063*d),h*Math.sign(d)*pow(abs(d),clear?.53:wire?.84:.96),.001])
     }
     line(rim,color,pts,r,1,32,7);
     if(clear){
      // A frosted outer edge with a slim bright inner reflection and dark arms.
      line(rim,'f1f8ff',pts.map(([x,y,z])=>[x*.956,y*.948,z+.005]),.00185,1,36,5);
-     line(rim,'fcffff',[[s*.014,.054,.008],[s*.055,.053,.008],[s*.074,.038,.008]],.0024,3);
+     line(rim,'fcffff',[[s*.012,.043,.006],[s*.049,.042,.006],[s*.066,.03,.006]],.0018,3);
     }
-    line(rim,clear?'19192b':color,[[.067*s,.024,0],[.094*s,.023,-.029],[.111*s,.022,-.136],[.12*s,-.017,-.203]],r*.9,1);
+    line(rim,clear?'19192b':color,[[.06*s,.021,0],[.105*s,.022,-.03],[.139*s,.02,-.13],[.139*s,-.012,-.2]],r*.9,1);
     boxJoint(rim,s,wire);
     if(clear)continue;
-    sweep(rim,'86a3cc',[[s*.024,.058,.004],[s*.047,.046,.006],[s*.064,.022,.005]],.0016,.0013,[0,0,1],3)
+    sweep(rim,'86a3cc',[[s*.022,.045,.004],[s*.041,.037,.005],[s*.055,.018,.004]],.001,.0009,[0,0,1],3)
    }
   }
   function boxJoint(rim,s,wire){
-   ell(rim,wire?'c5a77d':'323041',.069*s,.023,0,.009,.008,.008,1,10,6)
+   ell(rim,wire?'c5a77d':'323041',.061*s,.021,0,.006,.006,.006,1,10,6)
   }
-  if(a.frames==='crystal')line(f,'dfeaf0',[[-.028,.012,.232],[0,.021,.235],[.028,.012,.232]],.006,1);
-  else if(a.frames)line(f,id===1?'554039':'1b1c24',[[-.031,.002,.227],[0,.014,.235],[.031,.002,.227]],id===1?.0035:.007,1);
-  // Nose bridge and tip with small wings, then a curved lip line.
-  ell(f,sk,0,-.034,.191,.029,.062,a.bridge*.87,2,16,12);
-  ell(f,skinTint(sk,1.035),0,-.063,.205,a.nose,.029,a.bridge,2,18,11);
+  if(a.frames){
+   const z=on(0,.006)[2]+.004,side=on(.014,.002)[2]+.012,wire=a.frames==='wire';
+   line(f,a.frames==='crystal'?'dfeaf0':wire?'554039':'1b1c24',[[-.017,.004,side],[0,.012,max(z,side)+.002],[.017,.004,side]],wire?.0028:.0046,1)
+  }
+  for(let s of [-1,1]){const p=on(s*a.nose*.46,-.099,-.001);ell(f,skinTint(sk,.36),p[0],p[1],p[2],.0082,.0034,.0085,2,10,6)}
+  // Lips are shaped on the face surface, with the mouth free to move in speech.
+  const mouth=group(f,0,-.143,0),w=a.mouth*.84,open=(a.teeth||0)*.5,lip=mixTint(sk,'8e3f3c',.4);
+  const bend=(x,y,off)=>{const p=on(x*w,-.143+y+(a.smile*.8+.0035)*x*x,off);p[1]+=.143;return p};
+  grid(mouth,'3c1a1d',20,3,(u,t)=>{const x=u*2-1;return bend(x,(t-.5)*(open*1.1+.003)*(1-x*x),.0012)},2);
+  if(a.teeth)grid(mouth,'eee4d6',20,3,(u,t)=>{const x=(u*2-1)*.84;return bend(x,(t*.8-.3)*open*(1-x*x),.0022)},1);
+  for(const top of [1,-1])grid(mouth,top>0?skinTint(lip,.9):lip,24,7,(u,t)=>{
+   const x=u*2-1,k=pow(max(0,1-x*x),.72),bow=top>0?1-.2*bump(x,0,.16):1;
+   const v=top>0?t:1-t,y=top*(open*.5*(1-x*x)+(top>0?.0125:.0158)*k*bow*v);
+   return bend(x,y,.0014+.0062*k*sin(pi*min(1,v*.86+.1)))
+  },2);
+  rig(mouth,t=>{mouth.scale.y=1+(body.userData.speaking||0)*(.42+.34*sin(t*22+id)+.2*sin(t*11))});
   for(let s of [-1,1]){
-   ell(f,sk,s*a.nose*.68,-.073,.203,.019,.015,.019,2,12,8);
-   ell(f,skinTint(sk,.54),s*a.nose*.59,-.082,.219,.008,.004,.005,2,9,6)
-  }
-  const mouth=group(f,0,-.133,.197);
-  const smile=a.smile,w=a.mouth,open=a.teeth||.003;
-  const lipZ=t=>-.018*t*t;
-  grid(mouth,'572429',20,4,(u,t)=>{
-   let x=u*2-1;return [w*x,smile*x*x+(t-.54)*.018*(1-x*x),lipZ(x)]
-  });
-  rig(mouth,t=>{mouth.scale.y=1+(body.userData.speaking||0)*(.61+.46*sin(t*22+id)+.28*sin(t*11))});
-  if(a.teeth){
-   grid(mouth,'fff1df',20,3,(u,t)=>{
-    let x=(u*2-1)*.89;
-    return [w*x,smile*x*x+open*(1-x*x)*(.81*t-.38),lipZ(x)+.0016]
-   },2);
-  }
-  const lipCurve=(delta)=>Array.from({length:9},(_,i)=>{
-   let t=i/4-1;return [w*t,smile*t*t+delta*(1-t*t),lipZ(t)+.001]
-  });
-  sweep(mouth,skinTint(sk,.85),lipCurve(-open*.56-.003),.005,.004);
-  sweep(mouth,lip,lipCurve(open*.51+.001),.0045,.003);
-  for(let s of [-1,1]){
-   const k=a.stache,tw=id===6||id===5?.022:.009;
-   sweep(f,id===1||id===2?'553734':'291c20',[[-s*.007,-.111,.202],[s*.027,-.105,.205],[s*w*.86,-.109,.196],[s*(w+.011),-.113-tw,.179]],k*.87,.008,[0,0,1],0,11,8,.43);
-   if(id===6||id===5)sweep(f,beardColor,[[s*(w-.008),-.113,.194],[s*.075,-.146,.178],[s*.079,-.192,.152]],.011,.009)
+   const k=a.stache,tw=id===6||id===5?.02:.006,soft=id===1||id===2;
+   sweep(f,soft?mixTint(sk,'291c20',.62):'291c20',[on(s*.004,-.1165,.003),on(s*.026,-.115,.004),on(s*w*.8,-.123,.004),on(s*(w+.009),-.134-tw,.003)],k*.72,.0048,[0,0,1],HAIR,14,8,.42);
+   if(id===6||id===5)sweep(f,beardColor,[on(s*(w+.004),-.132,.003),on(s*(w+.013),-.158,.004),on(s*(w+.012),-.196,.004)],.0105,.006,[0,0,1],HAIR)
   }
   hairStyle(f,id,hc,skin);
   neck.userData.moving=true;neck.rotation.set(pitch,look,0);return neck
  }
  function hairStyle(f,id,hc,skin){
-  const shine=skinTint(hc,1.51),shadow=skinTint(hc,.81);
+  const shine=skinTint(hc,1.22);
   const top=[.146,.161,.16,.137,.163,.153,.154,.169,.143][id];
   const long=id===0||id===6,short=id===7||id===2||id===8;
   const thickness=short?.008:long?.021:.014;
@@ -230,18 +207,18 @@ function residents({T,group,shape,ell,cyl,tor,line,rod,rig,skinTint}){
    let pt=skin(theta,h,wave);
    pt[1]+=k*(thickness+.012);
    return pt
-  },0,true);
+  },HAIR,true);
   const lock=(pts,width,depth,guide=[0,0,1],c=hc,groove=true)=>{
-   sweep(f,c,pts,width,depth,guide,0,12,9,.52);
+   sweep(f,c,pts,width,depth,guide,HAIR,14,10,.52);
    if(groove){
     const curve=pts.map((p,i)=>p.map((v,j)=>v+guide[j]*depth*.985*pow(max(.001,sin(i*pi/(pts.length-1))),.6)));
-    sweep(f,shine,curve,width*.104,.0026,guide,0,9,5,.8);
+    sweep(f,shine,curve,width*.08,.0016,guide,HAIR,9,5,.8);
    }
   };
   // Soft clumps form the sides and the back of the hairstyle.
   for(let s of [-1,1]){
    sweep(f,hc,[[.156*s,.156,.101],[.189*s,.086,.084],[.194*s,.006,.063],[.188*s,-.043,.055]],
-    short?.016:.028,.014,[s,0,0]);
+    short?.016:.028,.014,[s,0,0],HAIR);
    if(!short)for(let k=0;k<3;k++){
     const d=.053-.068*k;
     lock([[s*(.135-k*.01),.162,d+.049],[s*(.188-k*.009),.121,d],[s*(.214-k*.016),.058,d-.022],[s*(.201-k*.021),.002,d-.058],[s*.173,-.054,d-.065]],.051,.025,[s,0,0],k===1?shade(1.1):hc,false)
@@ -275,7 +252,7 @@ function residents({T,group,shape,ell,cyl,tor,line,rod,rig,skinTint}){
     let q=(i-3)/3,x=q*.144;
     lock([[x*.88,.128,.134-.039*q*q],[x+.019,.207-.033*q*q,.151-.044*q*q],[x+.039,.274-.054*q*q+.026*sin(i*4),.092],[x-.026,.277-.052*q*q+.016*cos(3*i),-.011],[x-.029,.179,-.126]],.046,.043,[.26,.86,.42],i%2?hc:shade(1.18))
    }
-   lock([[.157,.14,.09],[.182,.215,.108],[.172,.298,.058],[.12,.3,.037],[.118,.267,.094]],.034,.029,[.75,0,.66],shade(1.44));
+   lock([[.157,.14,.09],[.182,.215,.108],[.172,.298,.058],[.12,.3,.037],[.118,.267,.094]],.034,.029,[.75,0,.66],shade(1.2));
    lock([[-.178,.084,.065],[-.19,.172,.086],[-.16,.214,.146],[-.099,.189,.163],[-.089,.143,.166]],.035,.031);
   }else if(id===2){
    // Yasindu, sharp short fade with a single clean, side-swept crest.
@@ -286,7 +263,7 @@ function residents({T,group,shape,ell,cyl,tor,line,rod,rig,skinTint}){
    lock([[-.178,.107,.07],[-.153,.17,.122],[-.072,.192,.154],[.069,.178,.144],[.146,.122,.109]],.029,.031,[0,.56,.83]);
   }else if(id===3){
    // Kavindu, airy high curls with a few waves falling forward.
-   ell(f,hc,-.024,.187,-.041,.199,.125,.174,0,19,13);
+   ell(f,hc,-.024,.187,-.041,.199,.125,.174,HAIR,19,13);
    for(let j=0;j<7;j++){
     let u=j*.46-.17;
     lock([[-.164*cos(u),.061,-.188*sin(u)],[-.198*cos(u),.147,-.198*sin(u)],[-.184*cos(u),.232,-.176*sin(u)],[-.109*cos(u),.259,-.09*sin(u)]],.048,.044,[0,.84,.54],j%2?hc:shade(1.18),false)
@@ -328,18 +305,18 @@ function residents({T,group,shape,ell,cyl,tor,line,rod,rig,skinTint}){
    }
   }else if(id===8){
    // Panaa has a low temple fade, curls over the forehead and a longer back.
-   ell(f,hc,0,.201,-.002,.204,.116,.207,0,22,13);
+   ell(f,hc,0,.201,-.002,.204,.116,.207,HAIR,22,13);
    for(let i=0;i<42;i++){
     const u=i*2.399963,r=sqrt((i+.32)/42),x=.174*cos(u)*r,z=.166*sin(u)*r;
     const h=.295-.101*r*r+.016*sin(i*7.42),w=.049+.007*cos(i*1.3);
     const tint=shade(1.11+.16*cos(i*2.74));
-    ell(f,tint,x,h,z,w,w*.96,w*1.03,0,11,8);
+    ell(f,tint,x,h,z,w,w*.96,w*1.03,HAIR,11,8);
     const tuft=[];
     for(let j=0;j<8;j++){
      let b=j*.747-.85;
      tuft.push([x+w*.83*sin(b),h+w*.93*cos(b),z+w*(.24+.43*sin(b+.5))])
     }
-    sweep(f,shade(1.34+.16*sin(i)),tuft,.014,.013,[0,0,1],0,10,6,.38)
+    sweep(f,shade(1.12+.08*sin(i)),tuft,.014,.013,[0,0,1],HAIR,10,6,.38)
    }
    for(let i=-3;i<=3;i++){
     const x=i*.049,h=.201+.013*sin(7*i)-.032*(i/3)**2,z=.196-.056*(i/3)**2;
@@ -349,7 +326,7 @@ function residents({T,group,shape,ell,cyl,tor,line,rod,rig,skinTint}){
    for(let j=0;j<5;j++)for(let i=-3;i<=3;i++){
     const q=i/3,y=.157-.07*j+.038*abs(q),z=-.19+.086*q*q+.033*(j-2)**2*.34;
     const x=q*(.163-.008*j)+.009*sin(j*9+i);
-    ell(f,(i+j)%2?hc:shade(1.23),x,y,z,.052,.062,.052,0,11,8);
+    ell(f,(i+j)%2?hc:shade(1.23),x,y,z,.052,.062,.052,HAIR,11,8);
     lock([[x-.027,y+.049,z],[x-.03,y,z-.031],[x+.012,y-.029,z-.044],[x+.042,y+.006,z-.037],[x+.008,y+.031,z]],.022,.018,[0,0,-1],shade(1.23),false)
    }
   }else{
@@ -358,13 +335,13 @@ function residents({T,group,shape,ell,cyl,tor,line,rod,rig,skinTint}){
     let u=2.4*j,h=.105+.044*sin(j*4.53),r=.016+.003*cos(u);
     if(abs(Math.atan2(sin(u),cos(u)))<.9)continue;
     const loc=skin(u,h,.008);
-    ell(f,j%3?hc:shade(1.37),...loc,r*1.25,r,r*1.25,0,8,6)
+    ell(f,j%3?hc:shade(1.37),...loc,r*1.25,r,r*1.25,HAIR,8,6)
    }
    for(let i=0;i<102;i++){
     let u=i*2.399963,r=sqrt((i+.18)/102),e=.16+.84*r;
     let c=cos(u),s=sin(u),h=.024+.005*sin(i*8.17),q=.966*e;
     let y=.282*sqrt(1-.764*q*q)-.001+.007*sin(i*4.3)*q;
-    let curl=ell(f,i%3===1?shine:hc,.185*c*q,y,.176*s*q-.018,h*1.21,h,h*.98,0,9,6);
+    let curl=ell(f,i%3===1?shine:hc,.185*c*q,y,.176*s*q-.018,h*1.21,h,h*.98,HAIR,9,6);
     curl.rotation.y=u
    }
   }

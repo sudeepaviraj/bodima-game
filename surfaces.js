@@ -2,7 +2,7 @@
 // Surface types for the High renderer. The world is modelled with flat colours,
 // so a type is inferred from the colour and size when a builder does not name one.
 const valleySurfaces=(()=>{
- const id={plaster:0,asphalt:1,soil:2,turf:3,wood:4,stone:5,roof:6,water:7,metal:8,glass:9,rubber:10,paint:11,cloth:12,leaf:13,skin:14,beam:15,sky:16,cloud:17,ridge:18,smooth:19};
+ const id={plaster:0,asphalt:1,soil:2,turf:3,wood:4,stone:5,roof:6,water:7,metal:8,glass:9,rubber:10,paint:11,cloth:12,leaf:13,skin:14,beam:15,sky:16,cloud:17,ridge:18,smooth:19,hair:20};
  const known=new Map();
  function colour(c){
   let t=known.get(c);

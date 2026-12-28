@@ -76,6 +76,36 @@ function valley(T){
    p=u;o=w;n0=n1
   }
  }
+ // Smooth lofted shape for bodies: rows of [height, half width, half depth, shift].
+ function loft(c,rows,N=14){
+  const old=[nx,ny,nz];
+  // Average the slope of neighbouring rows so that no bands show.
+  const lean=rows.map((r,j)=>{const a=rows[max(0,j-1)],b=rows[min(rows.length-1,j+1)],h=(b[0]-a[0])||.001;return [(b[1]-a[1])/h,(b[2]-a[2])/h]});
+  for(let j=1;j<rows.length;j++){
+   const [y0,w0,d0,z0=0]=rows[j-1],[y1,w1,d1,z1=0]=rows[j],[u0,v0]=lean[j-1],[u1,v1]=lean[j];
+   for(let i=0;i<N;i++){
+    const at=q=>{const a=q*tau/N,s=sin(a),k=cos(a);return {lo:[s*w0,y0,z0+k*d0],hi:[s*w1,y1,z1+k*d1],n:[s,-(s*s*u0+k*k*v0),k],m:[s,-(s*s*u1+k*k*v1),k],f:.94+.13*s-.1*k}};
+    const p=at(i),o=at(i+1);
+    const l=tint(c,p.f),r=tint(c,o.f);face([l,r,r,l],p.lo,o.lo,o.hi,p.hi);
+    const push=v=>{const l=127/(hypot(...v)||1);return v.map(k=>k*l)},a=push(p.n),b=push(o.n),e=push(o.m),g=push(p.m);
+    q.norm.splice(q.norm.length-12,12,...a,...b,...e,...g)
+   }
+  }
+  [nx,ny,nz]=old
+ }
+ // Smooth sheet from a ready-made grid of points and normals.
+ function sheet(c,g,place,kind){
+  const start=q.xyz.length/3,old=[nx,ny,nz];
+  as(kind,()=>{for(let i=0;i<g.points.length;i++){
+   const n=g.normals[i];nx=n[0]*127;ny=n[1]*127;nz=n[2]*127;
+   vert(place(g.points[i]),tint(c,.92+.12*n[0]+.13*n[1]-.03*n[2]))
+  }});
+  for(const i of g.index)q.idx.push(start+i);[nx,ny,nz]=old
+ }
+ // Draw extra detail without disturbing the numbers that place the world.
+ function aside(draw,used=0){
+  const keep=seed;draw();seed=keep;for(let i=0;i<used;i++)rand()
+ }
  const shapes={};
  function ball(c,x,y,z,w,h=w,d=w,n=7,k=4,rough=.09){
   const key=n*20+k;
@@ -740,7 +770,7 @@ function valley(T){
    rod(0x84848d,[s*.076,0,0],[s*.076,.226*cos(j*tau/9),.226*sin(j*tau/9)],.013,.015,4,false)
   }
  }
- const extras=(typeof module!=='undefined'?require('./town.js'):townLife)({leaf,can,plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile,roof,block,shade,tree,shrub,palm,road,blocks,trunks,surface,floorY,stores,animations,frame,bike,fleet,rr,rand,pick,tint,art:typeof artwork==='function'?artwork:null,beginBuilding,endBuilding});
+ const extras=(typeof module!=='undefined'?require('./town.js'):townLife)({sheet,aside,loft,as,MAT,leaf,can,plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile,roof,block,shade,tree,shrub,palm,road,blocks,trunks,surface,floorY,stores,animations,frame,bike,fleet,rr,rand,pick,tint,art:typeof artwork==='function'?artwork:null,beginBuilding,endBuilding});
  (typeof module!=='undefined'?require('./street-art.js'):streetArt)({plan,make,tile,box,face,ball,rod,roof,label,rr,pick,rand,block,tree,palm,shrub,floorY,road,tint,shops:extras.data.shops,lamps:extras.data.lamps,animations});
  // West road equipment counter. The display uses the carried prop designs.
  function equipment(type,x,y,z,dir=1){

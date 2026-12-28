@@ -1,7 +1,7 @@
 "use strict";
 // All coordinates in metres. Routes are traversed in both directions and use
 // door and aisle waypoints, independent of frame rate and the player's room.
-function houseLife({T,scene,people,group,rig,ell,rod,cyl,box,tor,torso,head,mug,pic,hit,targets,beds,petLife,gate}){
+function houseLife({loft,T,scene,people,group,rig,ell,rod,cyl,box,tor,torso,head,mug,pic,hit,targets,beds,petLife,gate}){
  const pi=Math.PI,{sin,cos,abs,min,max,sqrt,hypot}=Math,V=T.Vector3;
  const v=(...a)=>new V(...a), cl=x=>min(1,max(0,x)),mix=(a,b,u)=>a+(b-a)*u;
  const ease=x=>cl(x)**2*(3-2*cl(x)),ramp=(t,a,b)=>ease((t-a)/(b-a));
@@ -27,27 +27,35 @@ function houseLife({T,scene,people,group,rig,ell,rod,cyl,box,tor,torso,head,mug,
   const [skin,shirt,short]=people[id],root=part(scene),body=torso(root,id,0);
   body.userData.moving=true;
   const neck=head(body,0,.554,.018,id,0,.15),sides=[];
-  ell(root,short,0,-.008,0,.202,.113,.15,0,16,10);
+  loft(root,short,[[-.115,.05,.05],[-.1,.12,.085],[-.03,.162,.109],[.04,.15,.098],[.075,.14,.09]],0,22,.002);
   for(let s of [-1,1]){
    const thigh=part(root),shin=part(root),foot=part(root),sleeve=part(root),fore=part(root),hand=part(root);
-   rod(thigh,short,[0,0,0],[0,-.285,0],.112,.097,0,14);
-   ell(thigh,short,0,0,0,.11,.099,.11);
-   rod(thigh,skin,[0,-.277,0],[0,-.408,0],.084,.074,2,12);
-   ell(shin,skin,0,0,0,.075,.074,.075,2);
-   rod(shin,skin,[0,0,0],[0,-.408,0],.072,.044,2,12);
-   ell(foot,skin,0,-.013,.045,.064,.055,.124,2);
-   for(let j=0;j<4;j++)ell(foot,skin,s*(j*.025-.037),-.032,.154-j*.003,.016,.021,.031,2,7,5);
+loft(thigh,short,[[-.31,.082,.086],[-.3,.092,.096],[-.15,.087,.093],[-.06,.081,.086],[0,.068,.07],[.04,.04,.045],[.055,.001,.001]],0,18,.003);
+   loft(thigh,skin,[[-.425,.045,.047],[-.38,.053,.055],[-.3,.06,.064],[-.25,.062,.066]],2,16);
+   loft(shin,skin,[[-.415,.03,.034],[-.35,.031,.036],[-.25,.041,.048,-.006],[-.14,.049,.057,-.01],[-.05,.047,.05,-.002],[0,.049,.051,.003],[.035,.034,.036,.002],[.05,.001,.001]],2,16);
+   // Bare foot: heel, arch, ball and separate toes.
+   ell(foot,skin,0,-.004,0,.034,.042,.036,2,14,10);
+   ell(foot,skin,0,-.041,-.018,.032,.028,.036,2,14,9);
+   ell(foot,skin,0,-.032,.045,.037,.031,.078,2,16,10);
+   ell(foot,skin,s*.003,-.047,.093,.044,.021,.042,2,14,8);
+   for(let j=0;j<5;j++)ell(foot,skin,-s*(.029-j*.0155),-.053+.001*j,.143-.0035*j*j*.55-.003*j,j?.0085:.0125,j?.0095:.0125,j?.016:.021,2,9,7);
    let cloth=id===2?'158fda':shirt;
-   ell(sleeve,cloth,0,0,0,.084,.083,.084);
-   rod(sleeve,cloth,[0,0,0],[0,-.158,0],.086,.079,0,15);
-   if(id===4||id===6||id===8)rod(sleeve,'f5e6d2',[0,-.059,0],[0,-.104,0],.087,.085,0,15);
-   rod(sleeve,skin,[0,-.154,0],[0,-.283,0],.063,.053,2,14);
-   ell(fore,skin,0,0,0,.056,.056,.056,2);
-   rod(fore,skin,[0,0,0],[0,-.282,0],.056,.039,2,13);
-   if(id===3||id===4)rod(fore,'edb752',[0,-.237,0],[0,-.253,0],.046,.046,1,12);
-   ell(hand,skin,0,0,.016,.05,.036,.066,2);
-   for(let k=0;k<4;k++)ell(hand,skin,(k-1.5)*.021,-.007,.065,.012,.016,k===3?.03:.038,2,8,5);
-   ell(hand,skin,-s*.043,.007,.035,.019,.019,.039,2).rotation.y=-s*.46;
+   const sleeveRows=[[-.178,.056,.058],[-.17,.063,.066],[-.08,.06,.063],[-.01,.058,.064],[.022,.045,.054],[.04,.022,.03],[.046,.001,.001]];
+   loft(sleeve,cloth,sleeveRows,0,18,.0025);
+   if(id===4||id===6||id===8)loft(sleeve,'f5e6d2',[[-.13,.0635,.0665],[-.105,.063,.066],[-.08,.0625,.0655]],0,18,.0025);
+   loft(sleeve,skin,[[-.295,.033,.034],[-.26,.037,.038],[-.19,.043,.044],[-.13,.044,.045]],2,16);
+   loft(fore,skin,[[-.29,.026,.018],[-.25,.0265,.0205],[-.17,.034,.031],[-.07,.0395,.038],[0,.036,.036],[.025,.026,.027],[.038,.001,.001]],2,16);
+   if(id===3||id===4)rod(fore,'edb752',[0,-.24,0],[0,-.25,0],.0295,.0295,1,16);
+   // Palm, four jointed fingers and a thumb, relaxed into a slight curl.
+   ell(hand,skin,0,0,.012,.037,.0165,.046,2,14,9);
+   ell(hand,skin,-s*.021,-.003,.004,.019,.0165,.03,2,12,8);
+   for(let k=0;k<4;k++){
+    const x=s*(k-1.5)*.0182,l=[.9,1.06,1,.8][k],z=.05-.004*abs(k-1.2);
+    const p=[[x,.001,z],[x*1.07,-.003,z+.035*l],[x*1.05,-.016,z+.06*l],[x*.98,-.033,z+.074*l]];
+    for(let j=0;j<3;j++){rod(hand,skin,p[j],p[j+1],.0088-.0009*j,.0081-.0009*j,2,8);ell(hand,skin,...p[j+1],.0081-.0008*j,.0081-.0008*j,.0081-.0008*j,2,8,6)}
+   }
+   const th=[[-s*.026,-.003,.004],[-s*.047,-.009,.03],[-s*.049,-.015,.057]];
+   for(let j=0;j<2;j++){rod(hand,skin,th[j],th[j+1],.0125-.002*j,.0108-.002*j,2,9);ell(hand,skin,...th[j+1],.0108-.002*j,.0108-.002*j,.0112-.002*j,2,9,6)}
    sides.push({s,thigh,shin,foot,sleeve,fore,hand})
   }
   hit(root,0,1,0,.442,'Studying',people[id][6]);
@@ -612,7 +620,7 @@ function houseLife({T,scene,people,group,rig,ell,rod,cyl,box,tor,torso,head,mug,
   for(let q of a.sides){
    const {s,thigh,shin,foot,sleeve,fore,hand}=q;
    const left=s<0,swing=sin(phase)*s*gait,lift=max(0,cos(phase)*s)*gait;
-   const hipPt=v(s*.114,0,0),ankle=v(s*.148,.07-hip+lift*.128,.412+.042*sin(id+s));
+   const hipPt=v(s*.093,0,0),ankle=v(s*mix(.148,.102,S),.07-hip+lift*.128,.412+.042*sin(id+s));
    ankle.z=mix(ankle.z,.033+.241*swing,S);
    ankle.lerp(v(s*.145,-.081,.798),p.straight);
    let knee=bend(hipPt,ankle,v(s*.098,.26,1),.419);
@@ -622,7 +630,7 @@ function houseLife({T,scene,people,group,rig,ell,rod,cyl,box,tor,torso,head,mug,
    if(p.bike){ankle.set(s*.217,-.515,.167);knee.set(s*.249,-.145,.375)}
    link(hipPt,knee,thigh,.408);link(knee,ankle,shin,.408);
    foot.position.copy(ankle);foot.rotation.set(-p.straight*1.088+lift*.312,s*.12,0);
-   const sh=v(s*.217,.399,0).applyQuaternion(body.quaternion);
+   const sh=v(s*.176,.4,-.004).applyQuaternion(body.quaternion);
    const bob=.011*sin(t*8+id+s)+.006*sin(t*15+s);
    let work=v(s*.117,.281+bob,.47);
    const rest=v(s*.265,-.131+.016*cos(t*2+s),.079-.23*swing);
@@ -639,7 +647,7 @@ function houseLife({T,scene,people,group,rig,ell,rod,cyl,box,tor,torso,head,mug,
    handPos.lerp(v(s*(.069+.032*p.play),.447+(p.play?.014*sin(12*t+s):flick),.338),p.phone);
    if(p.book){
     handPos.lerp(v(s*.163,.335+.02*cos(t*1.7+s),.368),p.book);
-    if(!left)handPos.lerp(v(.17,.749,.252),p.adjust)
+    if(!left)handPos.lerp(v(.098,.735,.13),p.adjust)
    }
    if(p.carry&&left){
     handPos.lerp(v(-.124,.228,.309),p.carry);
@@ -652,24 +660,24 @@ function houseLife({T,scene,people,group,rig,ell,rod,cyl,box,tor,torso,head,mug,
    }
    if(p.stir){
     const stir=left?v(-.127+.081*cos(3*t),.482+.015*sin(4*t),.441+.065*sin(3*t)):v(.17,.327,.532);
-    if(left)stir.lerp(v(-.082,.596,.349),p.taste);
+    if(left)stir.lerp(v(-.075,.6,.245),p.taste);
     handPos.lerp(stir,p.stir)
    }
    if(p.reach&&!left)handPos.lerp(v(.122,.216+.122*sin(t*3),.44),p.reach)
    if(p.repair)handPos.lerp(v(s*.145,.304+.071*sin(t*4.41+s),.466+.041*cos(t*4)),p.repair);
-   if(p.drink&&!left){handPos.lerp(v(.105,.554,.312),p.drink);handPos.z+=.123*sin(p.drink*pi)}
+   if(p.drink&&!left){handPos.lerp(v(.08,.585,.215),p.drink);handPos.z+=.123*sin(p.drink*pi)}
    handPos.lerp(v(s*.39,.916,-.075),p.stretch);
    if(p.roll)handPos.lerp(v(s*.061,.321+s*.013*cos(12*t),.359+.01*sin(12*t+s)),p.roll);
    if(p.smoke&&!left){
     handPos.lerp(v(.205,.222,.372),p.smoke);
-    const lips=root.worldToLocal(neck.localToWorld(v(.028,.108,.26)));
+    const lips=root.worldToLocal(neck.localToWorld(v(.014,.056,.167)));
     handPos.lerp(lips,p.drag)
    }
-   if(p.light&&left)handPos.lerp(v(-.015,.604,.387),p.light);
+   if(p.light&&left)handPos.lerp(v(-.015,.6,.29),p.light);
    const gesture=(!left&&!p.circuit&&!p.repair&&!p.stir)?voice*(1-p.drink)*(1-p.phone)*(1-p.stretch)*(1-gait)*(1-p.carry)*(1-p.reach)*(1-p.roll)*(1-p.smoke)*(1-p.adjust):0;
    handPos.lerp(v(.241+.053*sin(5*t),.356+.069*sin(7.25*t+id),.331),gesture);
    if(p.bike)handPos.set(s*.258,.238,p.passenger?.358:.509);
-   else if(p.eat&&left)handPos.set(-.066,.251+.318*sin(pi*p.eat),.299);
+   else if(p.eat&&left)handPos.set(-.05,.251+.345*sin(pi*p.eat),.299-.09*sin(pi*p.eat));
    else if(p.weapon&&(left||p.weapon===2))handPos.set(s*.095,.466+.43*sin(p.looking||0),.535*cos(p.looking||0)+(left?0:.08));
    else if(p.jump)handPos.y+=p.jump*.29;
    if(jab)handPos.lerp(left?v(-.072,.49,.708):v(.164,.505,.29),jab);
@@ -684,9 +692,10 @@ function houseLife({T,scene,people,group,rig,ell,rod,cyl,box,tor,torso,head,mug,
   }
   const left=a.sides[0].hand.position,right=a.sides[1].hand.position;
   const kit=kits[id];
-  const dest=v(0,.486+.009*sin(2*t),.39);
-  prop(kit.phone,dest,-.34,0,0,p.play>.48?0:p.phone);
-  prop(kit.game,dest,-.294+.042*cos(3*t),.047*sin(5*t),0,p.play>.48?p.phone:0);
+  // Held in the hand, so it lowers with the arm during a chat.
+  const dest=right.clone().add(v(-.069-.032*p.play,.039+.004*sin(2*t),.052)),shown=min(1,p.phone*2.2);
+  prop(kit.phone,dest,-.34-.5*(1-p.phone),0,0,p.play>.48?0:shown);
+  prop(kit.game,dest,-.294+.042*cos(3*t),.047*sin(5*t),0,p.play>.48?shown:0);
   prop(kit.book,v(0,.392+.017*sin(t*1.8),.402),-.34,.023*sin(t*1.33),0,p.book);
   prop(kit.spoon,left,1.74*p.taste,0,0,p.stir);
   prop(kit.wrench,left,.318+.41*sin(t*4.4),0,0,p.repair);

@@ -838,7 +838,7 @@ function run(model,lightData){
     g.addColorStop(0,color);g.addColorStop(1,'transparent');
     ink.globalAlpha=opacity;ink.fillStyle=g;ink.fillRect(x-r,y-r,2*r,2*r)
    }
-   const from=actor.neck.localToWorld(new V(0,.111,.22)),tip=actor.tip.localToWorld(new V());
+   const from=actor.neck.localToWorld(new V(0,.066,.12)),tip=actor.tip.localToWorld(new V());
    if(!fp)smokePoint(tip,q.light?.08:.029,q.light?1:.79,'#ff9438');
    for(let j=0;j<10;j++){
     const age=(t*.55+j/10)%1,cloud=j<6;
@@ -1862,7 +1862,8 @@ async function start(){
  const media=districtV11.prepare(),request=fetch('baked.bin?v=day13x');const model=boarding(THREE);let res=await request;
  let lighting;
  if(res.ok)lighting=new Uint8Array(await res.arrayBuffer());
- else lighting=fallbackLighting(model);
+ // Saved lighting only fits the exact models it was baked for.
+ if(lighting?.length!==model.total*7)lighting=fallbackLighting(model);
  await media;run(model,lighting)
  }catch(e){$('status').textContent=e.message+' Reload to try again.';console.error(e)}
 }
