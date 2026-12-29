@@ -2,12 +2,16 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 const world = require('./world-server.cjs');
+const {createLive} = require('./live.cjs');
 const {createPersistence}=require('./world-persistence.cjs');
 const {createAdminAuth,safeConnection,ADMIN_PASSWORD}=require('./admin-auth.cjs');
 const root = __dirname;
 const types = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.jpg':'image/jpeg','.wav':'audio/wav'};
 let persistence=null,redis=null;
+const storage=()=>persistence?(redis?.isReady?'redis':'offline'):'memory';
+const live=createLive(world,{changed:()=>persistence?.schedule(),storage});
 const admin=createAdminAuth(ADMIN_PASSWORD);
 const server=http.createServer((req,res)=>{
   const url = new URL(req.url, 'http://localhost');
@@ -34,7 +38,12 @@ const server=http.createServer((req,res)=>{
     let body='';
     req.on('data',chunk=>{body+=chunk;if(body.length>65536)req.destroy()});
     req.on('end',()=>{
-      try{const result=world.handle(JSON.parse(body));persistence?.schedule();result.storage=persistence?(redis?.isReady?'redis':'offline'):'memory';res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(result))}
+      try{
+        const result=world.handle(JSON.parse(body));persistence?.schedule();result.storage=storage();
+        const head={'Content-Type':'application/json','Cache-Control':'no-store'},text=JSON.stringify(result);
+        if(/\bgzip\b/.test(req.headers['accept-encoding']||'')){res.writeHead(200,{...head,'Content-Encoding':'gzip'}).end(zlib.gzipSync(text,{level:1}))}
+        else res.writeHead(200,head).end(text)
+      }
       catch(err){res.writeHead(err.status||400,{'Content-Type':'application/json'}).end(JSON.stringify({error:err.message}))}
     });return
   }
@@ -49,6 +58,11 @@ const server=http.createServer((req,res)=>{
     res.writeHead(200,{'Content-Type':types[path.extname(file)] || 'application/octet-stream','Cache-Control':/^\/(materials-\w+\.jpg|(vehicles|supercars|buildings)(-\w+\.jpg|\.bin))$/.test(name)?'public, max-age=604800':'no-store'});res.end(data)
   });
 });
+server.on('upgrade',(req,socket,head)=>{
+  socket.on('error',()=>socket.destroy());
+  if(req.url.split('?')[0]==='/api/live')live.upgrade(req,socket,head);
+  else socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n')
+});
 async function start(){
  if(process.env.REDIS_URL){
   const {createClient}=require('redis');
@@ -62,7 +76,7 @@ async function start(){
 let stopping=false;
 async function shutdown(){
  if(stopping)return;stopping=true;
- server.close();
+ live.close();server.close();
  try{await persistence?.close();if(redis?.isOpen)await redis.close()}
  catch(err){console.error('Unable to save world on shutdown:',err.message);process.exitCode=1}
 }

@@ -2,6 +2,7 @@
 // Share the running loopback game without restarting its in-memory world.
 // Usage: node wifi-host.cjs <Wi-Fi IPv4 address> <game server PID>
 const http = require('node:http');
+const net = require('node:net');
 const os = require('node:os');
 const {BlockList} = require('node:net');
 const host = process.argv[2], pid = Number(process.argv[3]), port = 4173;
@@ -36,6 +37,22 @@ const server = http.createServer((req,res) => {
   upstream.on('error', () => res.headersSent ? res.destroy() : fail(502));
   res.on('close', () => upstream.destroy());
   req.pipe(upstream);
+});
+// The live connection, under the same checks as everything else.
+server.on('upgrade', (req,socket,head) => {
+  socket.on('error', () => socket.destroy());
+  const key = req.headers['sec-websocket-key'];
+  if (req.url !== '/api/live' || !local.check(req.socket.remoteAddress) || req.headers.host !== host + ':' + port ||
+    req.headers.origin && req.headers.origin !== origin || !/^[\w+/=]{20,30}$/.test(key || '')) return socket.destroy();
+  const upstream = net.connect(port,'127.0.0.1',() => {
+    upstream.write('GET /api/live HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: ' + key + '\r\n\r\n');
+    if (head.length) upstream.write(head);
+    upstream.pipe(socket); socket.pipe(upstream);
+  });
+  upstream.setNoDelay(true); socket.setNoDelay(true);
+  upstream.on('error', () => socket.destroy());
+  upstream.on('close', () => socket.destroy());
+  socket.on('close', () => upstream.destroy());
 });
 server.listen(port,host,() => console.log('Wi-Fi game at ' + origin));
 setInterval(() => {

@@ -369,7 +369,7 @@ const bearded=!monk&&!woman&&(variant%3===0||vendor==='supplier'),curls=variant=
     sideZ+=(max(-.76,min(.76,vz))-sideZ)*approach
    }
    if(sideX||sideZ){if(can(x+sideX,z+sideZ,.2,npc.student&&npc.upper?12.955:surface(x,z))){x+=sideX;z+=sideZ}else sideX=sideZ=0}
-   if(shared){const f=dt>0&&hypot(npc.x-shared[0],npc.z-shared[1])<6?1-Math.exp(-dt*16):1;x=npc.x+(shared[0]-npc.x)*f;z=npc.z+(shared[1]-npc.z)*f;yaw=shared[2];going=dt>0&&hypot(x-npc.x,z-npc.z)/dt>.25&&!vendor?1:0;bx=x;bz=z;facing=yaw}
+   if(shared){const f=dt>0&&hypot(npc.x-shared[0],npc.z-shared[1])<6?1-Math.exp(-dt*7):1;x=npc.x+(shared[0]-npc.x)*f;z=npc.z+(shared[1]-npc.z)*f;yaw=shared[2];going=dt>0&&hypot(x-npc.x,z-npc.z)/dt>.25&&!vendor?1:0;bx=x;bz=z;facing=yaw}
    if(npc.knocked&&Number.isFinite(npc.knockX)){x=npc.knockX;z=npc.knockZ}
    npc.x=x;npc.z=z;npc.heading=yaw;
    const dist=hypot(eye.x-x,eye.z-z),hidden=dist>(npc.student?65:92);
@@ -573,6 +573,7 @@ const bearded=!monk&&!woman&&(variant%3===0||vendor==='supplier'),curls=variant=
  }
  // Every car makes its own trips across the road network. See journeys.js.
  const journeys=typeof module!=='undefined'?require('./journeys.js'):valleyJourneys,chance=typeof module!=='undefined'?journeys.seeded(7):Math.random;
+ const smooth=typeof module!=='undefined'?require('./motion.js'):motionTrack;
  const net=journeys.roads(routes,plan.width),drivers=[];
  for(let [idx,line] of routes.entries()){
   let len=0;for(let k=1;k<line.length;k++)len+=hypot(line[k].x-line[k-1].x,line[k].z-line[k-1].z);
@@ -580,6 +581,7 @@ const bearded=!monk&&!woman&&(variant%3===0||vendor==='supplier'),curls=variant=
   for(let j=0,count=Math.max(1,Math.ceil(len/174));j<count;j++){
    const kind=plan.width(idx)<5?4:(idx+j*3)%5,draw=automobile(kind,[0xc65042,0x268b76,0xfac159,0xf3eee3,0x578db7,0x8a5784][(2*idx+j)%6]);
    const vehicle={x:0,z:0,yaw:0,vx:0,vz:0,ready:false,condition:100,stoppedUntil:0,phaseDelay:0,lastTime:null,width:kind===4?1.34:kind===1||kind===2?2.21:1.86,length:kind===4?2.5:kind===1?8.1:kind===2?6.22:4.12};
+   const playback=smooth();let heard=null;
    const vehicleId=trafficVehicles.length,driver=journeys.driver(net,vehicle,kind,drivers,{road,can,surface,random:chance});
    trafficVehicles.push(vehicle);
    const from=line[Math.floor((j+.3)*line.length/count)],way=atan2(line[1].x-line[0].x,line[1].z-line[0].z)+(j%2?PI:0);
@@ -598,10 +600,13 @@ const bearded=!monk&&!woman&&(variant%3===0||vendor==='supplier'),curls=variant=
      const shared=control.sharedTraffic?.[vehicleId];
      if(!shared){draw(vehicle.ready,vehicle.x,vehicle.z,vehicle.yaw);return}
      const dt=vehicle.lastTime===null?0:max(0,min(.2,t-vehicle.lastTime));vehicle.lastTime=t;
-     const age=min(.3,max(0,(performance.now()-(control.sharedTrafficAt||performance.now()))/1000));
-     const x=shared.x+shared.vx*age,z=shared.z+shared.vz*age,u=1-Math.exp(-dt*10);
-     if(!vehicle.ready||hypot(vehicle.x-x,vehicle.z-z)>12&&hypot(vehicle.x-eye.x,vehicle.z-eye.z)>200){vehicle.x=x;vehicle.z=z;vehicle.yaw=shared.yaw}
-     else{vehicle.x+=(x-vehicle.x)*u;vehicle.z+=(z-vehicle.z)*u;vehicle.yaw+=Math.atan2(sin(shared.yaw-vehicle.yaw),cos(shared.yaw-vehicle.yaw))*u}
+     // Play the other computer's cars back evenly, a moment late.
+     const now=performance.now();if(shared!==heard){heard=shared;playback.push(control.sharedTrafficOf,shared,now)}
+     const even=playback.at(now);
+     const age=min(.6,max(0,(performance.now()-(control.sharedTrafficAt||performance.now()))/1000));
+     const x=even?even.x:shared.x+shared.vx*age,z=even?even.z:shared.z+shared.vz*age,way=even?even.yaw:shared.yaw,u=1-Math.exp(-dt*(even?22:10));
+     if(!vehicle.ready||hypot(vehicle.x-x,vehicle.z-z)>12&&hypot(vehicle.x-eye.x,vehicle.z-eye.z)>200){vehicle.x=x;vehicle.z=z;vehicle.yaw=way}
+     else{vehicle.x+=(x-vehicle.x)*u;vehicle.z+=(z-vehicle.z)*u;vehicle.yaw+=Math.atan2(sin(way-vehicle.yaw),cos(way-vehicle.yaw))*u}
      vehicle.vx=shared.vx;vehicle.vz=shared.vz;vehicle.condition=shared.condition;vehicle.stoppedUntil=shared.stoppedUntil;vehicle.phaseDelay=shared.phaseDelay;vehicle.ready=true;
      draw(hypot(vehicle.x-eye.x,vehicle.z-eye.z)<235,vehicle.x,vehicle.z,vehicle.yaw,100-vehicle.condition);return
     }

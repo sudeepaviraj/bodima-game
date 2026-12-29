@@ -7,7 +7,48 @@ function valleyRooms({$,life,ctrl,choose,page,openPanel,show,takeOver,spawn,pose
  try{playerId=localStorage.getItem('valley.playerId');if(!/^[a-f0-9]{32}$/.test(playerId||'')){playerId=newId();localStorage.setItem('valley.playerId',playerId)}}catch{playerId=newId()}
  let token=newId(),code='',generation=0,timer,pending=false,playing=false,ended=false,joining=false,slots=[],cursor=0,next=[],early=false;
  let epoch=0,delay=260,failures=0;
- const pid=newId(),direct=directRoom({peers,request,connection,pose,pid,$,show});
+ const pid=newId(),direct=directRoom({peers,request,connection,pose:stamped,pid,$,show});
+ // Poses carry this computer's own clock, so others can play them back evenly.
+ function stamped(){return {...pose(),ts:Math.round(performance.now())}}
+ // ---- Live connection. Plain requests take over whenever it is down. -------
+ let retry=null,tries=0,savedBy=0,saveSeq=0,trafficAt=0;
+ const live=liveLink({connection,
+  news(data,first){
+   if(!playing)return live.stop();
+   if(first){tries=0;clearTimeout(timer);for(const e of next)e.sent=0;later(push,0);back()}
+   if(data.ack){next=next.filter(e=>!e.sent||e.sent>data.ack);if(saveSeq&&data.ack>=saveSeq){saveSeq=0;manual=false;$('saveRoom').textContent='Save world';show('World checkpoint updated.')}}
+   apply(data,false)
+  },
+  gone(){if(playing){ended=true;clearTimeout(timer);panel();$('roomStatus').textContent='Your connection expired. Reconnect to continue.'}},
+  down(was){
+   if(!playing||ended)return;
+   if(was){stored=-1;saveSeq=0;for(const e of next)e.sent=0;later(sync,0)}
+   clearTimeout(retry);retry=setTimeout(()=>{if(playing&&!ended)goLive()},Math.min(60000,1500*2**tries++))
+  }});
+ let latest=null;
+ function goLive(){if(latest)live.open(latest,cursor,direct.after)}
+ function back(){if(failures){$('party').classList.remove('retry');$('roomStatus').textContent='';show('Back online');failures=0}}
+ // Nearby traffic ten times a second and the rest about once, when I lead it.
+ function rows(all,near,turn,every){
+  const spots=[...peers.values()],out=[];
+  all.forEach((r,i)=>{if(r&&(every||i%10===turn||spots.some(q=>Math.hypot(r[0]-q.x,r[1]-q.z)<near)))out.push([i,...r.map(v=>Math.round(v*100)/100)])});return out
+ }
+ function push(){
+  if(!playing||ended||!live.ready)return;
+  if(pending)return later(push,20);
+  const now=performance.now(),extra={},version=revision;let force=now-sentAt>950;
+  const events=next.filter(e=>!e.sent).slice(0,6);if(events.length)extra.events=events.map(({sent,...e})=>e);
+  if(manual&&!saveSeq||version!==stored||now-savedAt>10000){extra.save=progress();if(manual&&!saveSeq)extra.checkpoint=true}
+  if(ctrl.trafficMaster&&now-trafficAt>=(peers.size?95:950)){
+   trafficAt=now;lap=(lap+1)%10;const every=!peers.size||!led;led=true;
+   extra.cars=rows(trafficSnapshot(),260,lap,every);if(every||lap%2)extra.people=rows(crowdSnapshot(),115,lap,every)
+  }else if(!ctrl.trafficMaster)led=false;
+  const n=live.send({...stamped(),pid},extra,force);
+  if(n){sentAt=now;for(const e of events)e.sent=n;if(extra.save){stored=version;savedAt=now}if(extra.checkpoint)saveSeq=n}
+  const more=next.some(e=>!e.sent),alone=!peers.size,linked=direct.count()===peers.size;
+  later(push,more?20:document.hidden?1000:alone?400:linked&&!ctrl.trafficMaster?160:50)
+ }
+ let sentAt=0,lap=0,led=false;
  let manual=false,savedAt=0,checkpoint=0,revision=0,stored=0;
  function persist(){revision++;nudge()}
  function save(){if(playing){manual=true;$('saveRoom').textContent='Saving…';nudge()}}
@@ -81,21 +122,25 @@ function valleyRooms({$,life,ctrl,choose,page,openPanel,show,takeOver,spawn,pose
    if(s.slot===ctrl.actor.id)continue;
    const prev=peers.get(s.slot),q=s.pose;
    if(!prev){
-    peers.set(s.slot,{...q,sample:q,at:stamp,seen:s.seen});
+    const track=motionTrack();track.push(q.ts,q,stamp);
+    peers.set(s.slot,{...q,sample:{...q},at:stamp,seen:s.seen,track});
     if(!first)show(actors[s.slot].name+' joined');changed=true
    }else if(s.seen!==prev.seen){
     prev.pid=q.pid;prev.seen=s.seen;
-    if(stamp-prev.fast<390){for(const k of ['vehicle','passenger','seat','outfit','action','pursuit','policeFoot','crashed','riding','outside','cat','since','snack','weapon','finish'])prev.sample[k]=q[k];continue}
+    // A direct link may already have shown something newer.
+    if(q.ts<=prev.sample.ts&&stamp-prev.fast<1500){for(const k of ['vehicle','passenger','seat','outfit','action','pursuit','policeFoot','crashed','riding','outside','cat','since','snack','weapon','finish'])prev.sample[k]=q[k];continue}
+    if(!Number.isFinite(prev.sample.ts)||q.ts<prev.sample.ts-3000)prev.track=motionTrack();
+    if(prev.track.push(q.ts,q,stamp)){prev.sample={...q,received:s.seen};prev.at=stamp;continue}
     const age=Math.max(.04,(s.seen-prev.sample.received)/1000||.1),prevQ=prev.sample;
     const vx=(q.x-prevQ.x)/age,vz=(q.z-prevQ.z)/age;
-    if(!q.action&&Math.hypot(vx,vz)<(q.riding?25:7)){q.vx=vx;q.vz=vz}
-    q.received=s.seen;prev.sample=q;prev.at=stamp;
+    const next={...q};if(!q.action&&Math.hypot(vx,vz)<(q.riding?60:7)){next.vx=vx;next.vz=vz}
+    next.received=s.seen;prev.sample=next;prev.at=stamp;
     if(Math.hypot(q.x-prev.x,q.z-prev.z)>6||Math.abs(q.altitude-prev.altitude)>2.5)Object.assign(prev,q)
    }
   }
   if(changed)showRoster();
   direct.update(data).catch(err=>{console.warn('Direct link unavailable',err.name)});
-  $('onlineState').textContent='Shared world  ·  '+direct.state()+'  ·  '+Math.round(data.latency*2)+' ms to server'+(data.storage==='offline'?'  ·  Storage offline':data.storage==='memory'?'  ·  Temporary world':'')+(data.saved?'  ·  Saved '+new Date(data.saved).toLocaleTimeString():'');
+  $('onlineState').textContent='Shared world  ·  '+direct.state()+'  ·  '+Math.round(data.latency*2)+' ms to server'+(live.ready?' (live)':'')+(data.storage==='offline'?'  ·  Storage offline':data.storage==='memory'?'  ·  Temporary world':'')+(data.saved?'  ·  Saved '+new Date(data.saved).toLocaleTimeString():'');
   snapshot(data,next,first,clock());
   for(const event of data.events){
    if(event.id<=cursor)continue;
@@ -108,7 +153,16 @@ function valleyRooms({$,life,ctrl,choose,page,openPanel,show,takeOver,spawn,pose
  function interpolate(dt){
   const now=performance.now(),u=1-Math.exp(-dt*22);
   for(const c of peers.values()){
-   const q=c.sample;
+   const q=c.sample,m=c.track?.at(now);
+   if(m){
+    // Ease out the small corrections that remain; cut straight to a new place.
+    const f=Math.hypot(m.x-c.x,m.z-c.z)>6?1:1-Math.exp(-dt*34);
+    c.yaw+=Math.atan2(Math.sin(m.yaw-c.yaw),Math.cos(m.yaw-c.yaw))*f;
+    for(const key of ['x','z','altitude','jump','pitch','bank','slope','walk','spin'])c[key]+=(m[key]-c[key])*f;
+    c.step=m.step;if(m.late>900)c.walk=0;
+    for(const key of ['outside','pursuit','policeFoot','crashed','riding','passenger','seat','outfit','vehicle','weapon','finish','snack','action','since','cat'])c[key]=q[key];
+    continue
+   }
    c.yaw+=Math.atan2(Math.sin(q.yaw-c.yaw),Math.cos(q.yaw-c.yaw))*u;
    for(const key of ['x','z','altitude','jump','pitch','bank','slope','walk','spin']){
     const v=key==='x'?q.vx:key==='z'?q.vz:0;
@@ -122,6 +176,7 @@ function valleyRooms({$,life,ctrl,choose,page,openPanel,show,takeOver,spawn,pose
  function connection(op){return {op,code,token,slot:ctrl.actor.id}}
  function nudge(){
   if(!playing||ended)return;
+  if(live.ready){const wait=Math.max(0,33-(performance.now()-sentAt));return later(push,wait)}
   if(pending)early=true;else later(sync,20)
  }
  function send(type,value,index){
@@ -129,15 +184,17 @@ function valleyRooms({$,life,ctrl,choose,page,openPanel,show,takeOver,spawn,pose
   next.push({type,value,index,id:newId()});nudge()
  }
  async function sync(){
-  if(!playing||pending||ended)return;
+  if(!playing||pending||ended||live.ready)return;
   pending=true;early=false;
   const events=next.slice(0,6),start=performance.now();
   try{
    const version=revision,saving=manual||version!==stored||start-savedAt>10000||!savedAt;
-   const data=await request({...connection('sync'),checkpoint:manual,after:direct.after,pose:{...pose(),pid},traffic:ctrl.trafficMaster?trafficSnapshot():null,crowd:ctrl.trafficMaster?crowdSnapshot():null,cursor,events,save:saving?progress():null});
+   const data=await request({...connection('sync'),checkpoint:manual,after:direct.after,pose:{...stamped(),pid},traffic:ctrl.trafficMaster?trafficSnapshot():null,crowd:ctrl.trafficMaster?crowdSnapshot():null,cursor,events:events.map(({sent,...e})=>e),save:saving?progress():null});
    if(saving){stored=version;savedAt=start;if(manual&&data.saver===ctrl.actor.id&&data.checkpoint!==checkpoint){manual=false;$('saveRoom').textContent='Save world';show('World checkpoint updated.')}}
    if(!playing)return;
-   next.splice(0,events.length);apply(data,false);
+   next=next.filter(e=>!events.includes(e));
+   // The live connection may have opened while this was on its way.
+   if(!live.ready){latest=data;apply(data,false)}
    if(failures){$('party').classList.remove('retry');$('roomStatus').textContent='';show('Back online');failures=0}
    delay=document.hidden?4000:peers.size&&direct.count()===peers.size?425:peers.size?(ctrl.walk||ctrl.riding?100:200):850
   }catch(e){
@@ -147,7 +204,8 @@ function valleyRooms({$,life,ctrl,choose,page,openPanel,show,takeOver,spawn,pose
    if(failures===1)show('Reconnecting to the world…',4);
    delay=Math.min(6400,700*failures)
   }finally{pending=false}
-  if(playing&&!ended)later(sync,early&&!failures?25:Math.max(45,delay-(performance.now()-start)))
+  if(live.ready)later(push,0);
+  else if(playing&&!ended)later(sync,early&&!failures?25:Math.max(45,delay-(performance.now()-start)))
  }
  async function pick(a){
   if(joining||playing||!code||slots.includes(a.id))return;
@@ -160,7 +218,7 @@ function valleyRooms({$,life,ctrl,choose,page,openPanel,show,takeOver,spawn,pose
    joining=false;playing=true;failures=0;note();try{localStorage.setItem('valley.recent',code)}catch{}
    $('party').hidden=false;$('speed').hidden=true;
    $('switchActor').title='Players and chat (R)';$('location').title='Shared world clock';$('location').setAttribute('aria-label','Shared world clock');
-   takeOver(a,at);apply(data,true);later(sync,60)
+   takeOver(a,at);latest=data;apply(data,true);later(sync,60);goLive()
   }catch(e){
    if(g!==generation)return;
    if(!e.status)request({...claim,op:'leave'},true).catch(()=>{});
@@ -171,7 +229,7 @@ function valleyRooms({$,life,ctrl,choose,page,openPanel,show,takeOver,spawn,pose
  }
  function release(){
   if(!playing)return;
-  playing=false;clearTimeout(timer);
+  playing=false;clearTimeout(timer);clearTimeout(retry);live.stop();
   direct.end();return request({...connection('leave'),save:progress()},true).catch(()=>{})
  }
  $('party').onclick=panel;

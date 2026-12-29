@@ -81,7 +81,7 @@ function run(model,lightData){
   const becameLeader=isLeader&&!ctrl.trafficMaster;
   ctrl.trafficMaster=isLeader;
   if(Array.isArray(state.traffic)){
-   ctrl.sharedTraffic=state.traffic;ctrl.sharedTrafficAt=performance.now()-Math.max(0,state.now-(state.trafficAt||state.now));
+   ctrl.sharedTraffic=state.traffic;if(ctrl.sharedTrafficOf!==state.trafficAt||!state.trafficAt){ctrl.sharedTrafficOf=state.trafficAt;ctrl.sharedTrafficAt=performance.now()-Math.min(400,Math.max(0,state.now-(state.trafficAt||state.now))+(state.latency||0))}
    for(let i=0;i<land.trafficVehicles.length;i++){
     const shared=state.traffic[i],car=land.trafficVehicles[i];if(!shared)continue;
     if(becameLeader)Object.assign(car,{x:shared.x,z:shared.z,yaw:shared.yaw,vx:shared.vx,vz:shared.vz,phaseDelay:shared.phaseDelay,ready:true});

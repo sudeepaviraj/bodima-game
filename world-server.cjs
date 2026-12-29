@@ -91,6 +91,14 @@ function event(slot,e,now){
  }
  if(['chat','gift','wake','swing','shot'].includes(type)&&typeof value==='string')world.events.push({id:++world.eventId,kind:type,slot,detail:value.slice(0,150),sent:now});
 }
+// Rows must fill the list in order, so it never has holes.
+const place=(i,most,list)=>Number.isInteger(i)&&i>=0&&i<most&&i<=list.length;
+function moveCar(i,row,now){
+ if(!Array.isArray(row)||row.length!==6||!row.every(Number.isFinite))return;
+ const old=world.traffic[i]||{condition:100,stoppedUntil:0};
+ if(old.condition<=0&&(now-world.created)/1000>=old.stoppedUntil)old.condition=100;
+ Object.assign(old,{x:row[0],z:row[1],yaw:row[2],vx:row[3],vz:row[4],phaseDelay:row[5]});world.traffic[i]=old
+}
 function handle(body){
  const now=Date.now();prune(now);
  if(body.op==='world'||body.op==='lobby')return state(null);
@@ -118,12 +126,14 @@ function handle(body){
  }
  if(slot===leader()&&Array.isArray(body.traffic)&&body.traffic.length<=1000){
   world.trafficAt=now;
-  for(let i=0;i<body.traffic.length;i++){
-   const row=body.traffic[i];if(!Array.isArray(row)||row.length!==6||!row.every(Number.isFinite))continue;
-   const old=world.traffic[i]||{condition:100,stoppedUntil:0};
-   if(old.condition<=0&&(now-world.created)/1000>=old.stoppedUntil)old.condition=100;
-   Object.assign(old,{x:row[0],z:row[1],yaw:row[2],vx:row[3],vz:row[4],phaseDelay:row[5]});world.traffic[i]=old
-  }
+  for(let i=0;i<body.traffic.length;i++)moveCar(i,body.traffic[i],now)
+ }
+ // The live connection sends only some rows, each led by its number.
+ if(slot===leader()&&Array.isArray(body.cars)&&body.cars.length<=1000){
+  world.trafficAt=now;for(const row of body.cars)if(Array.isArray(row)&&place(row[0],1000,world.traffic))moveCar(row[0],row.slice(1),now)
+ }
+ if(slot===leader()&&Array.isArray(body.people)&&body.people.length<=2000){
+  for(const row of body.people)if(Array.isArray(row)&&row.length===4&&place(row[0],2000,world.crowd)&&row.every(Number.isFinite))world.crowd[row[0]]=row.slice(1)
  }
  if(slot===leader()&&Array.isArray(body.crowd)&&body.crowd.length<=2000){
   for(let i=0;i<body.crowd.length;i++){
@@ -163,4 +173,4 @@ function adminAction({slot,token,action,target=slot}){
  if(target!==slot&&!['status','lights_on','lights_off','open_gates','knockdown'].includes(action))world.events.push({id:++world.eventId,kind:'admin_command',slot,recipient:target,recipientPid:world.players.get(target).pose.pid,detail:action,sent:Date.now()});
  return {ok:true,players:world.players.size,slot,target,trafficLeader:leader(),traffic:world.traffic.length}
 }
-module.exports={handle,exportState,importState,adminAction};
+module.exports={world,leader,prune,handle,exportState,importState,adminAction};

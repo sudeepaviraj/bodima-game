@@ -25,11 +25,12 @@ function directRoom({peers,request,connection,pose,pid,$,show}){
     try{
      const p=peers.get(id),q=JSON.parse(e.data);
      if(!p||![q.x,q.z,q.yaw,q.altitude,q.jump,q.bank,q.slope,q.pitch,q.walk,q.step,q.spin].every(Number.isFinite))return;
+     if(p.track&&Number.isFinite(q.ts)&&p.track.push(q.ts,q,performance.now())===false)return;
      if(Number.isSafeInteger(q.seq)){
       if(l.lastSequence!==undefined&&q.seq<=l.lastSequence)return;
       l.lastSequence=q.seq
      }
-     for(const k of ['x','z','yaw','altitude','jump','bank','slope','pitch','walk','step','spin'])p.sample[k]=q[k];
+     for(const k of ['x','z','yaw','altitude','jump','bank','slope','pitch','walk','step','spin','ts'])p.sample[k]=q[k];
      p.fast=p.at=performance.now();
     }catch{}
    }
