@@ -697,8 +697,13 @@ function run(model,lightData){
  window.addEventListener('blur',()=>{stop();motor(false);ambience.quiet()});
  document.addEventListener('visibilitychange',()=>{if(document.hidden)motor(false)});document.addEventListener('visibilitychange',stop);
  document.addEventListener('pointerdown',enableAudio,{passive:true});
+ // A click that locks the mouse never fires. Clicks only fire unlocked where the browser cannot lock at all;
+ // a refusal after an earlier lock is just its short pause after Esc.
+ let lockWorks=false,lockFails=!canvas.requestPointerLock;
+ function lockRefused(){if(!lockWorks)lockFails=true;$('looking').textContent=lockFails?'Drag to look':'Click to look'}
+ function lockMouse(){try{canvas.requestPointerLock()?.catch(lockRefused)}catch{lockRefused()}}
  document.addEventListener('pointerlockchange',()=>{
-  locked=document.pointerLockElement===canvas;$('looking').textContent=locked?'Esc to release':'Click to look';
+  locked=document.pointerLockElement===canvas;if(locked){lockWorks=true;lockFails=false}$('looking').textContent=locked?'Esc to release':'Click to look';
   stop()
  });
  function look(dx,dy,m){
@@ -723,15 +728,12 @@ function run(model,lightData){
   if(e.button===2||!drag||drag.id!==e.pointerId)return;
   let was=drag;drag=null;if(was.n>5)return;
   if(ctrl.action)return;
-  if(e.pointerType==='mouse')punch();
-  else if(ctrl.outside&&!ctrl.riding&&lastHint&&abs(e.clientX/innerWidth-.5)<.174&&abs(e.clientY/innerHeight-.52)<.225){outdoorUse();return}
+  if(e.pointerType==='mouse'){if(lockFails)punch();if(canvas.requestPointerLock)lockMouse();return}
+  if(ctrl.outside&&!ctrl.riding&&lastHint&&abs(e.clientX/innerWidth-.5)<.174&&abs(e.clientY/innerHeight-.52)<.225){outdoorUse();return}
   const obj=!ctrl.outside&&pick(ray.set(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2,.4).unproject(cam).sub(p).normalize());
-  if(obj&&e.pointerType!=='mouse'){use(obj);return}
-  if(e.pointerType==='mouse'&&canvas.requestPointerLock){
-   try{canvas.requestPointerLock()?.catch(()=>{$('looking').textContent='Drag to look'})}catch{$('looking').textContent='Drag to look'}
-  }
+  if(obj)use(obj)
  };
- document.addEventListener('pointerlockerror',()=>{$('looking').textContent='Drag to look'});
+ document.addEventListener('pointerlockerror',lockRefused);
  let finger=null,stick=$('stick');
  stick.onpointerdown=e=>{finger=e.pointerId;stick.setPointerCapture(finger);stick.onpointermove(e)};
  stick.onpointermove=e=>{
