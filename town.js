@@ -745,13 +745,14 @@ const bearded=!monk&&!woman&&(variant%3===0||vendor==='supplier'),curls=variant=
   student([[11.7,38,6],[11.7,45,3]]);
   for(const u of [-15.4,-10,-4])student([[u,39.4,5],[u,42.5,8]],true)
  }
- let walkNet=null,surveying=null;
+ let walkNet=null,surveying=null,lastSlice=performance.now();
  function update(t,a,camera,clock,day,control){
   // Survey the pavements on first use, once everything solid is in place.
   if(!walkNet){
    surveying??=journeys.walks(net,crowd.filter(n=>n.path).map(n=>({path:n.path,level:n.upper?1:0})),{can,surfaceAt,random:typeof module!=='undefined'?journeys.seeded(11):Math.random});
-   const from=performance.now();let step;
-   do step=surveying.next();while(!step.done&&(typeof module!=='undefined'||performance.now()-from<5));
+   // Slow computers draw fewer frames, so do more in each.
+   const from=performance.now(),slice=max(5,min(60,(from-lastSlice)*.25));lastSlice=from;let step;
+   do step=surveying.next();while(!step.done&&(typeof module!=='undefined'||performance.now()-from<slice));
    if(step.done)walkNet=step.value
   }
   const eye=camera.position,ang=(clock-360)*PI/720;

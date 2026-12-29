@@ -348,7 +348,7 @@ const valleyJourneys=(()=>{
     if(n!==from&&n.spot!==undefined||n.street&&c>18)reach.push(n);
     for(const e of n.next){
      if(hypot(e.to.x-home.x,e.to.z-home.z)>radius)continue;
-     const d=c+e.d+(e.cross?6:0);if(d<(cost.get(e.to)??Infinity)){cost.set(e.to,d);came.set(e.to,[n,e]);open.push(d,e.to)}
+     const d=c+e.d+(e.cross?6+3*max(0,e.d-10):0);if(d<(cost.get(e.to)??Infinity)){cost.set(e.to,d);came.set(e.to,[n,e]);open.push(d,e.to)}
     }
    }
    if(!reach.length)return null;
