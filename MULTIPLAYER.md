@@ -115,6 +115,18 @@ The prices, speeds and skins are listed in `rules.js`. `supercars.js` builds the
 showroom, and `paintwork()` in `realism.js` draws the skins. High graphics loads
 `supercars.bin` (about 3 MB with textures); Performance mode uses simple shapes.
 
+## Traffic and people
+
+`journeys.js` turns the roads into a network of junctions. Each car picks a
+destination, takes the roads there, gives way at junctions, keeps its distance and
+then picks another. Three-wheelers also use the narrow lanes. People walk the
+pavements between shops, stops and plazas within a few minutes of their home, look
+before crossing, and cars stop for them. Police patrols drive long rounds.
+
+One player's computer (the traffic leader) decides the trips and the server passes
+the positions on, so everyone sees the same cars and people. If that player
+leaves, another carries on from the same places.
+
 ## Day and night
 
 Daylight lasts 18 real minutes and night 4. A new world starts at 8:00 AM. Change
