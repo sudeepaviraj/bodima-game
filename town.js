@@ -1,6 +1,6 @@
 "use strict";
-function townLife({facade,sheet,aside,loft,as,MAT,leaf,can,plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile,roof,block,shade,tree,shrub,palm,road,blocks,trunks,surface,floorY,stores,animations,frame,bike,fleet,rr,rand,pick,tint,art,beginBuilding,endBuilding}){
- const {PI,sin,cos,abs,hypot,min,max,floor}=Math, tau=PI*2, M=T.Matrix4, V=T.Vector3;
+function townLife({surfaceAt,facade,sheet,aside,loft,as,MAT,leaf,can,plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile,roof,block,shade,tree,shrub,palm,road,blocks,trunks,surface,floorY,stores,animations,frame,bike,fleet,rr,rand,pick,tint,art,beginBuilding,endBuilding}){
+ const {PI,sin,cos,abs,hypot,min,max,floor,atan2}=Math, tau=PI*2, M=T.Matrix4, V=T.Vector3;
  const ink=0x313043,cream=0xffefc3,wood=0x9b583b,red=0xdf5146,gold=0xffb835,green=0x18937c,blue=0x3085b3;
  const paints=[red,gold,green,blue,0xe07594,0x795294,0xef762e];
  const lamps=[[3.2,2.22,5.67]],crowd=[],shops=[];
@@ -285,19 +285,17 @@ const bearded=!monk&&!woman&&(variant%3===0||vendor==='supplier'),curls=variant=
    }
   }
   const sh=shadow();parts.push(sh);
-  const speed=monk?.7:rr(.83,1.4),offset=rr(0,90)+(i*17.361)%38,legs=[];
-  let total=0;
-  for(let i=0;i<path.length;i++){
-   let [x,z,stop=0]=path[i],[u,v]=path[(i+1)%path.length],walk=hypot(x-u,z-v)/speed;
-   legs.push({x,z,u,v,walk,stop,yaw:Math.atan2(u-x,v-z),start:total});total+=walk+stop
-  }
-  const npc={role,name:names[i%names.length],line:pick(greetings),x:0,z:0,hidden:false,vendor};
+  const speed=monk?.7:rr(.83,1.4),offset=rr(0,90)+(i*17.361)%38;
+  const npc={role,name:names[i%names.length],line:pick(greetings),x:path[0][0],z:path[0][1],hidden:false,vendor};
+  // Vendors stay at their stall. Everyone else strolls around their part of town.
+  if(!vendor)npc.path=path;
+  let trip=[],at=null,pause=offset%7,bx=path[0][0],bz=path[0][1],facing=0,gait=0,held=0;
   if(monk){npc.name='Monk';npc.role=role;npc.line='May your journey be peaceful.'}
   if(vendor==='music'){npc.name='Kasun';npc.line='This one’s for the night bus.'}
   if(vendor==='artist'){npc.name='Mali';npc.line='At sunset the lake turns pink for just a minute.'}
   if(vendor==='booth'){npc.name='Janith';npc.line='You can see the lights all the way from the ridge.'}
   npc.id=i;npc.target={at:new V()};
-  let last=-1,lost=0,wait=0,heading,sideX=0,sideZ=0,words=0;
+  let last=-1,wait=0,heading,sideX=0,sideZ=0,words=0;
   npc.talk=(time,clock)=>{
    wait=time+3.65;
    if(monk)return [npc.line,'The shrine hall is open. You’re welcome to sit quietly.','We light the lamps at sunset.','Loku Hamuduruwo looks after the storeroom. Nobody else goes behind the panels.'][words++%4];
@@ -313,23 +311,46 @@ const bearded=!monk&&!woman&&(variant%3===0||vendor==='supplier'),curls=variant=
     clock<665?'I’m off for a cup of milk tea.':'I might head to the falls before it gets dark.';
    return [vendor?npc.line:area[i%2],light,area[1-i%2],npc.line][words++%4]
   };
+  // Walk the current trip. Returns 1 while moving.
+  function stroll(dt){
+   if(!walkNet)return 0;
+   if(!at){at=walkNet.nearest(bx,bz,npc.upper?1:0);trip=[];if(at)trip=[{to:at}]}
+   if(!at)return 0;
+   if(pause>0){pause-=dt;npc.crossing=false;return 0}
+   if(!trip.length){
+    const range=monk?26:npc.student?36:path[0][0]>1800?170:125;
+    trip=walkNet.trip(at,{x:path[0][0],z:path[0][1]},range)||[];
+    if(!trip.length){pause=4+4*chance();return 0}
+   }
+   let left=speed*dt;
+   while(left>0&&trip.length){
+    const {to,cross}=trip[0],dx=to.x-bx,dz=to.z-bz,d=hypot(dx,dz);
+    if(cross&&!npc.crossing){
+     // Look both ways before stepping off the kerb.
+     const mx=(bx+to.x)/2,mz=(bz+to.z)/2;
+     if(held<14&&trafficVehicles.some(c=>{const v=hypot(c.vx,c.vz),q=hypot(c.x-mx,c.z-mz);return v>.7&&q<d/2+c.length/2+2+v*1.9&&(q<d/2+4||(mx-c.x)*c.vx+(mz-c.z)*c.vz>0)})){held+=dt;facing=atan2(dx,dz);return 0}
+     held=0;npc.crossing=true
+    }
+    if(!cross)npc.crossing=false;
+    if(d>1e-3)facing=atan2(dx,dz);
+    if(d>left){bx+=dx/d*left;bz+=dz/d*left;left=0}
+    else{bx=to.x;bz=to.z;left-=d;at=to;trip.shift();if(!trip.length){npc.crossing=false;pause=to.spot!==undefined?max(to.spot,1.5)+4*chance():.5}}
+   }
+   return 1
+  }
   crowd.push(npc);
   npc.tick=(t,eye,night,player)=>{
-   const dt=last<0||last>t?0:t-last,talking=t<wait;
-   if(wait>last&&last>=0)lost+=min(dt,wait-last);
-   last=t;
-   let now=(t-lost+offset)%total,e=legs.findLast(l=>l.start<=now)||legs[0],u=now-e.start-e.stop,k=e.walk?max(0,u/e.walk):0;
-   let x=e.x+k*(e.u-e.x),z=e.z+k*(e.v-e.z),yaw=vendor?path[0][3]:e.yaw;
-   if(!vendor&&z< -14&&z> -18.5){
-    // Give the parked three-wheeler and the two trees a wide berth.
-    const avoid=(u,r)=>max(0,min(1,(r-abs(x-u))*.8));
-    z=max(z,-17.32+2.63*avoid(15.8,2.56),-17.42+1.05*avoid(-4.66,1.5))
-   }
+   const dt=last<0||last>t?0:min(.35,t-last),talking=t<wait;last=t;
+   const shared=player.trafficMaster===false?player.sharedCrowd?.[npc.id]:null;
+   let going=0;
+   if(shared)at=null;
+   else if(!vendor&&!talking&&!npc.knocked)going=stroll(dt);
+   let x=bx,z=bz,yaw=vendor?path[0][3]:facing;
    // Look ahead along the pavement and step around others. Offset only
    // the display position, keeping the underlying errand on its route.
    let vx=0,vz=0;
-   if(!vendor&&!talking&&abs(x-eye.x)<50&&abs(z-eye.z)<50){
-    const horizontal=abs(e.u-e.x)>abs(e.v-e.z);
+   if(!vendor&&!talking&&!shared&&abs(x-eye.x)<50&&abs(z-eye.z)<50){
+    const horizontal=abs(sin(facing))>abs(cos(facing));
     const pass=(px,pz,r)=>{
      const dx=x-px,dz=z-pz;
      if(abs(dx)>1.4||abs(dz)>1.4)return;
@@ -347,17 +368,15 @@ const bearded=!monk&&!woman&&(variant%3===0||vendor==='supplier'),curls=variant=
     sideX+=(max(-.76,min(.76,vx))-sideX)*approach;
     sideZ+=(max(-.76,min(.76,vz))-sideZ)*approach
    }
-   x+=sideX;z+=sideZ;
-   const shared=player.trafficMaster===false?player.sharedCrowd?.[npc.id]:null;
-   if(shared){const f=dt>0&&hypot(npc.x-shared[0],npc.z-shared[1])<6?1-Math.exp(-dt*16):1;x=npc.x+(shared[0]-npc.x)*f;z=npc.z+(shared[1]-npc.z)*f;yaw=shared[2]}
+   if(sideX||sideZ){if(can(x+sideX,z+sideZ,.2,npc.student&&npc.upper?12.955:surface(x,z))){x+=sideX;z+=sideZ}else sideX=sideZ=0}
+   if(shared){const f=dt>0&&hypot(npc.x-shared[0],npc.z-shared[1])<6?1-Math.exp(-dt*16):1;x=npc.x+(shared[0]-npc.x)*f;z=npc.z+(shared[1]-npc.z)*f;yaw=shared[2];going=dt>0&&hypot(x-npc.x,z-npc.z)/dt>.25&&!vendor?1:0;bx=x;bz=z;facing=yaw}
    if(npc.knocked&&Number.isFinite(npc.knockX)){x=npc.knockX;z=npc.knockZ}
-   if(!vendor&&abs(x)<62&&z< -14&&z> -19)z=max(-17.14,z);
    npc.x=x;npc.z=z;npc.heading=yaw;
    const dist=hypot(eye.x-x,eye.z-z),hidden=dist>(npc.student?65:92);
    if(parts[0].omit!==hidden)for(let q of parts)q.omit=hidden;
    npc.hidden=hidden;if(hidden)return;
-   let phase=(t+offset)*speed*5.88,r=vendor||npc.knocked?0:min(1,max(0,u*5),max(0,(e.walk-u)*5)),h=npc.student?(npc.upper?12.955:9.1):surface(x,z)+(vendor?.041:0);
-   if(!vendor&&u<0&&z< -16&&z> -19)yaw=PI;
+   gait+=(((vendor||npc.knocked)?0:going)-gait)*min(1,dt*6);
+   let phase=(t+offset)*speed*5.88,r=gait,h=npc.student?(npc.upper?12.955:9.1):surface(x,z)+(vendor?.041:0);
    if(talking){r=0;yaw=Math.atan2((player?.x??eye.x)-x,(player?.z??eye.z)-z)}
    if(heading===undefined||dt>.5)heading=yaw;
    heading+=Math.atan2(sin(yaw-heading),cos(yaw-heading))*approach;
@@ -552,19 +571,30 @@ const bearded=!monk&&!woman&&(variant%3===0||vendor==='supplier'),curls=variant=
    sh.matrix.makeRotationY(yaw).scale(new V(w*1.61,1,d*1.37)).setPosition(x,y+.042,z)
   },{body})
  }
+ // Every car makes its own trips across the road network. See journeys.js.
+ const journeys=typeof module!=='undefined'?require('./journeys.js'):valleyJourneys,chance=typeof module!=='undefined'?journeys.seeded(7):Math.random;
+ const net=journeys.roads(routes,plan.width),drivers=[];
  for(let [idx,line] of routes.entries()){
-  const dist=[0];
-  for(let k=1;k<line.length;k++)dist.push(dist[k-1]+hypot(line[k].x-line[k-1].x,line[k].z-line[k-1].z));
-  const len=dist.at(-1);
+  let len=0;for(let k=1;k<line.length;k++)len+=hypot(line[k].x-line[k-1].x,line[k].z-line[k-1].z);
   if(len<30)continue;
   for(let j=0,count=Math.max(1,Math.ceil(len/174));j<count;j++){
    const kind=plan.width(idx)<5?4:(idx+j*3)%5,draw=automobile(kind,[0xc65042,0x268b76,0xfac159,0xf3eee3,0x578db7,0x8a5784][(2*idx+j)%6]);
    const vehicle={x:0,z:0,yaw:0,vx:0,vz:0,ready:false,condition:100,stoppedUntil:0,phaseDelay:0,lastTime:null,width:kind===4?1.34:kind===1||kind===2?2.21:1.86,length:kind===4?2.5:kind===1?8.1:kind===2?6.22:4.12};
-   let wait=0,offset=0,passing=null;
-   const vehicleId=trafficVehicles.length;
+   const vehicleId=trafficVehicles.length,driver=journeys.driver(net,vehicle,kind,drivers,{road,can,surface,random:chance});
    trafficVehicles.push(vehicle);
+   const from=line[Math.floor((j+.3)*line.length/count)],way=atan2(line[1].x-line[0].x,line[1].z-line[0].z)+(j%2?PI:0);
+   function begin(){
+    // Start on this road, a little apart from anyone already there.
+    driver.place(from.x,from.z,way);
+    for(let n=0;n<9;n++){
+     const p=net.along(driver.segs[0],driver.s);
+     if(!drivers.some(d=>d!==driver&&d.vehicle.ready&&hypot(d.vehicle.x-p.x,d.vehicle.z-p.z)<11)){Object.assign(vehicle,{x:p.x,z:p.z,yaw:p.h});return}
+     driver.place(p.x+12*sin(p.h),p.z+12*cos(p.h),p.h)
+    }
+   }
    traffic.push((t,eye,control,obstacles)=>{
     if(control.trafficMaster===false){
+     driver.forget();
      const shared=control.sharedTraffic?.[vehicleId];
      if(!shared){draw(vehicle.ready,vehicle.x,vehicle.z,vehicle.yaw);return}
      const dt=vehicle.lastTime===null?0:max(0,min(.2,t-vehicle.lastTime));vehicle.lastTime=t;
@@ -575,55 +605,14 @@ const bearded=!monk&&!woman&&(variant%3===0||vendor==='supplier'),curls=variant=
      vehicle.vx=shared.vx;vehicle.vz=shared.vz;vehicle.condition=shared.condition;vehicle.stoppedUntil=shared.stoppedUntil;vehicle.phaseDelay=shared.phaseDelay;vehicle.ready=true;
      draw(hypot(vehicle.x-eye.x,vehicle.z-eye.z)<235,vehicle.x,vehicle.z,vehicle.yaw,100-vehicle.condition);return
     }
-    const gap=vehicle.lastTime===null?0:max(0,t-vehicle.lastTime),delta=min(.35,gap);
-    vehicle.phaseDelay+=gap-delta;vehicle.lastTime=t;
+    const dt=vehicle.lastTime===null?0:max(0,min(.35,t-vehicle.lastTime));vehicle.lastTime=t;
+    if(!vehicle.ready)begin();
     if(vehicle.condition<=0&&t>=vehicle.stoppedUntil)vehicle.condition=100;
-    const stopped=t<vehicle.stoppedUntil;
-    if(stopped)vehicle.phaseDelay+=delta;
-    const period=len*2,phase=(t-vehicle.phaseDelay)*(idx===14?16:7)+(2*j+.28)*len/count;
-    const k=((phase%period)+period)%period,d=k>len?2*len-k:k,sgn=k>len?-1:1;
-    let n=1;while(n<dist.length-1&&dist[n]<d)n++;
-    const a=line[n-1],b=line[n],f=(d-dist[n-1])/max(.001,dist[n]-dist[n-1]),angle=Math.atan2(b.x-a.x,b.z-a.z)+(sgn===1?0:PI),lane=plan.width(idx)*.225;
-    // Round the end of each route instead of jumping between lanes.
-    const turn=min(1,min(d,len-d)/(lane*1.6)),side=lane*sin(turn*PI/2);
-    let x=a.x+(b.x-a.x)*f+side*cos(angle),z=a.z+(b.z-a.z)*f-side*sin(angle),heading=angle+sgn*(d<len/2?1:-1)*(1-turn)*PI/2;
-    const rightX=cos(angle),rightZ=-sin(angle),axisX=sin(angle),axisZ=cos(angle);
-    function blocker(tx,tz){
-     const travel=hypot(tx-vehicle.x,tz-vehicle.z),steps=max(1,Math.ceil(travel/.35));
-     for(const item of obstacles){
-      if(abs(item.x-tx)>vehicle.length+travel+2||abs(item.z-tz)>vehicle.length+travel+2)continue;
-      if(abs(surface(tx,tz)-(item.altitude??surface(item.x,item.z)))>1.5)continue;
-      const r=item.kind==='car'?.99:item.kind==='tuk'?.67:item.kind==='bike'?.41:item.riding?.7:.35;
-      for(let step=1;step<=steps;step++){
-       const dx=item.x-vehicle.x-(tx-vehicle.x)*step/steps,dz=item.z-vehicle.z-(tz-vehicle.z)*step/steps;
-       if(abs(dx*rightX+dz*rightZ)<vehicle.width/2+r&&abs(dx*axisX+dz*axisZ)<vehicle.length/2+r)return item
-      }
-     }
-    }
-    if(vehicle.ready){
-     if(passing&&((passing.x-x)*axisX+(passing.z-z)*axisZ < -vehicle.length/2-2||hypot(passing.x-x,passing.z-z)>18))passing=null;
-     const target=passing?-min(2*lane,vehicle.width/2+1.6):0;
-     const next=offset+max(-delta*2,min(delta*2,target-offset));
-     x+=rightX*next;z+=rightZ*next;
-     const clearSide=(cx,cz)=>road(cx,cz)&&can(cx,cz,vehicle.width/2,surface(vehicle.x,vehicle.z))&&
-      !trafficVehicles.some(other=>other!==vehicle&&other.ready&&hypot(other.x-cx,other.z-cz)<(vehicle.length+other.length)/2+.3);
-     const hit=blocker(x,z);
-     if(stopped||hit||next!==0&&!clearSide(x,z)){
-      if(!stopped)vehicle.phaseDelay+=delta;
-      x=vehicle.x;z=vehicle.z;heading=vehicle.yaw;
-      if(hit&&hit.kind&&hit.driver==null&&!stopped){
-       wait+=delta;
-       if(wait>=2)passing=hit
-      }
-      if(!stopped&&next!==offset){
-       const cx=x+rightX*(next-offset),cz=z+rightZ*(next-offset);
-       if(clearSide(cx,cz)&&!blocker(cx,cz)){x=cx;z=cz;offset=next}
-      }
-     }else{offset=next;wait=0}
-    }
-    const vx=vehicle.ready&&delta?(x-vehicle.x)/delta:0,vz=vehicle.ready&&delta?(z-vehicle.z)/delta:0;
-    Object.assign(vehicle,{x,z,yaw:heading,vx,vz,ready:true});
-    draw(hypot(x-eye.x,z-eye.z)<235,x,z,heading,100-vehicle.condition)
+    // Short steps keep turns and stops smooth on slow computers.
+    let pose;const steps=max(1,Math.ceil(dt/.1)),x0=vehicle.x,z0=vehicle.z;
+    for(let i=0;i<steps;i++){pose=driver.step(dt/steps,obstacles,t<vehicle.stoppedUntil,t);vehicle.x=pose.x;vehicle.z=pose.z;vehicle.yaw=pose.h;vehicle.ready=true}
+    vehicle.vx=dt?(vehicle.x-x0)/dt:0;vehicle.vz=dt?(vehicle.z-z0)/dt:0;
+    draw(hypot(vehicle.x-eye.x,vehicle.z-eye.z)<235,vehicle.x,vehicle.z,vehicle.yaw,100-vehicle.condition)
    })
   }
  }
@@ -756,7 +745,15 @@ const bearded=!monk&&!woman&&(variant%3===0||vendor==='supplier'),curls=variant=
   student([[11.7,38,6],[11.7,45,3]]);
   for(const u of [-15.4,-10,-4])student([[u,39.4,5],[u,42.5,8]],true)
  }
+ let walkNet=null,surveying=null;
  function update(t,a,camera,clock,day,control){
+  // Survey the pavements on first use, once everything solid is in place.
+  if(!walkNet){
+   surveying??=journeys.walks(net,crowd.filter(n=>n.path).map(n=>({path:n.path,level:n.upper?1:0})),{can,surfaceAt,random:typeof module!=='undefined'?journeys.seeded(11):Math.random});
+   const from=performance.now();let step;
+   do step=surveying.next();while(!step.done&&(typeof module!=='undefined'||performance.now()-from<5));
+   if(step.done)walkNet=step.value
+  }
   const eye=camera.position,ang=(clock-360)*PI/720;
   for(let s of [sun,moon]){
    let r=s===sun?298:-298;
@@ -766,6 +763,8 @@ const bearded=!monk&&!woman&&(variant%3===0||vendor==='supplier'),curls=variant=
   // Keep parked vehicles in the collision set even when their driver is indoors.
   const obstacles=[control,...(control.peers?.values()||[])].filter(p=>p.outside);
   obstacles.push(...fleet);
+  // Cars give way to people crossing the road.
+  for(const n of crowd)if(n.crossing)obstacles.push(n);
   for(let f of traffic)f(t,eye,control,obstacles);
   for(const [i,pair] of checks.entries()){
    const q=control.checks?.[i];
@@ -797,6 +796,6 @@ const bearded=!monk&&!woman&&(variant%3===0||vendor==='supplier'),curls=variant=
   bags[0].omit=!buyer;
   if(buyer){let p=buyer.pose;bags[0].matrix.makeRotationY(p.yaw).setPosition(p.x+.344*cos(p.yaw),.846+(p.altitude||0),p.z-.344*sin(p.yaw))}
  }
- return {person,data:{threeWheelers,cars,fares,trafficVehicles,shops,crowd,lamps,city,gear},update}
+ return {person,data:{threeWheelers,cars,fares,trafficVehicles,roadNet:net,walks:()=>walkNet,shops,crowd,lamps,city,gear},update}
 }
 if(typeof module!=='undefined')module.exports=townLife;

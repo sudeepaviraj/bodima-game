@@ -1034,15 +1034,10 @@ function run(model,lightData){
   outdoorSpot(...loc,0,-.08);if(sick){bank.charge('Emergency treatment',-1000);market.sync()}
   network.persist()
  }
- // Each patrol follows a short section of the local road, even away from the player.
- const patrols=ctrl.patrols=[[336,229],[10,342],[-6,-344],[354,-17],[-339,-7],[2410,-85],[12,-12]].map(([x,z])=>{
-  let r,j=0,best=Infinity;
-  for(const line of land.routes)for(let i=0;i<line.length;i++){
-   const d=Math.hypot(line[i].x-x,line[i].z-z);
-   if(d<best&&line.length>36){best=d;j=i;r=line}
-  }
-  return {x,z,r:r.slice(max(0,j-60),j+61),yaw:0,ready:false,width:1.86,length:4.35,delay:0,lastTime:null}
- });
+ // Each patrol drives a long round of its own district, the same on every screen.
+ const patrols=ctrl.patrols=[[336,229],[10,342],[-6,-344],[354,-17],[-339,-7],[2410,-85],[12,-12]].map(([x,z],i)=>
+  ({x,z,round:land.roadNet.round(x,z,41+i),yaw:0,ready:false,width:1.86,length:4.35,delay:0,lastTime:null}));
+ const beat=land.roadNet.round(31,-12,97);
  let chaseRoute=[],reroute=0,alarm=0;
  function pursue(count){
   if(custody)return;
@@ -1056,10 +1051,8 @@ function run(model,lightData){
  function patrol(dt){
   tidyPreviews();
   for(const [index,car] of patrols.entries()){
-   const {r}=car,elapsed=car.lastTime===null?0:max(0,min(.2,t-car.lastTime));car.lastTime=t;
-   const clock=(t-car.delay)*4.8+index*61,phase=clock%(2*r.length-2),dir=phase<r.length-1?1:-1;
-   const j=dir===1?Math.floor(phase):2*r.length-2-Math.floor(phase),a=r[j],b=r[j+dir],f=phase%1;
-   const yaw=Math.atan2(b.x-a.x,b.z-a.z),x=a.x+f*(b.x-a.x)+1.32*cos(yaw),z=a.z+f*(b.z-a.z)-1.32*sin(yaw);
+   const elapsed=car.lastTime===null?0:max(0,min(.2,t-car.lastTime));car.lastTime=t;
+   const {x,z,h:yaw}=car.round.at((t-car.delay)*6.6+index*61);
    const candidate={x,z,yaw,ready:true,width:car.width,length:car.length};
    const players=[ctrl,...ctrl.peers.values()];
    const blocked=players.some(q=>q.outside&&trafficDepth(candidate,q.x,q.z,q.riding?.7:.35,q.altitude||0)>0)||
@@ -1125,10 +1118,7 @@ function run(model,lightData){
    if(Math.hypot(x-p.x,z-p.z)>=clearance){officer.x=x;officer.z=z}
   }else{
    ctrl.officerFoot=null;
-   const r=land.routes[officer.route||0],i=Math.floor((t*6.3+76)%(2*r.length-2)),dir=i<r.length-1?1:-1,j=dir>0?i:2*r.length-2-i;
-   const a=r[j],b=r[j+dir],f=(t*6.3+76)%1;
-   officer.yaw=Math.atan2(b.x-a.x,b.z-a.z);
-   officer.x=a.x+f*(b.x-a.x)+1.52*cos(officer.yaw);officer.z=a.z+f*(b.z-a.z)-1.52*sin(officer.yaw)
+   const q=beat.at(t*8+76);officer.yaw=q.h;officer.x=q.x;officer.z=q.z
   }
  }
  ctrl.sale=()=>{
@@ -1495,7 +1485,7 @@ function run(model,lightData){
   }else if(action==='fuel'){
    if(ctrl.riding&&!ctrl.passenger){land.bike.fuel=land.bike.condition=100;show('Vehicle serviced by admin',2)}
   }else if(action==='cash'){
-   bank.charge('Admin debug',10000);bank.save();market.sync();show('Admin added Rs 10,000',2)
+   bank.charge('Admin debug',10000000);bank.save();market.sync();show('Admin added Rs 10,000',2)
   }else if(action==='weapons'){
    bank.data.guns=3;bank.data.ammo+=100;bank.save();market.sync();show('Admin added weapons and ammunition',2)
   }else if(action==='wanted')pursue(1);

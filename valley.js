@@ -777,7 +777,7 @@ function valley(T){
    rod(0x84848d,[s*.076,0,0],[s*.076,.226*cos(j*tau/9),.226*sin(j*tau/9)],.013,.015,4,false)
   }
  }
- const extras=(typeof module!=='undefined'?require('./town.js'):townLife)({facade,sheet,aside,loft,as,MAT,leaf,can,plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile,roof,block,shade,tree,shrub,palm,road,blocks,trunks,surface,floorY,stores,animations,frame,bike,fleet,rr,rand,pick,tint,art:typeof artwork==='function'?artwork:null,beginBuilding,endBuilding});
+ const extras=(typeof module!=='undefined'?require('./town.js'):townLife)({surfaceAt,facade,sheet,aside,loft,as,MAT,leaf,can,plan,routes,sign,bay,T,list,make,face,rod,box,ball,label,tile,roof,block,shade,tree,shrub,palm,road,blocks,trunks,surface,floorY,stores,animations,frame,bike,fleet,rr,rand,pick,tint,art:typeof artwork==='function'?artwork:null,beginBuilding,endBuilding});
  (typeof module!=='undefined'?require('./street-art.js'):streetArt)({plan,make,tile,box,face,ball,rod,roof,label,rr,pick,rand,block,tree,palm,shrub,floorY,road,tint,shops:extras.data.shops,lamps:extras.data.lamps,animations});
  // A snack in the hand.
  function snack(x,y,z,dir=1){

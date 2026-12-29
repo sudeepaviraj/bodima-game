@@ -4,7 +4,7 @@ const valleyRules={
   ['Lagoon',-1.8,-1.91,0,0x276abe],['Pearl',-.6,-1.91,0,0xf5eddf],
   ['Carbon',.6,-1.91,0,0x394055],['Chilli',1.8,-1.91,0,0xd63326],
   ['Campus',-176.9,-209,0,0x48ad74],['Bay',336,237.5,1.55,0xff9856],
-  ['Lantern',8.5,334.5,-1.6,0xd25b9e],['Metro',2343,-38,-Math.PI/4,0x35c9dc],
+  ['Lantern',11.6,333.5,-1.6,0xd25b9e],['Metro',2343,-38,-Math.PI/4,0x35c9dc],
   ['Bajaj • Green',4.3,-5,-Math.PI/4,0x31a266],['Bajaj • Red',-176,-227,0,0xdd4336],['Bajaj • Gold',2345,-38,0,0xf7af38],
   ...['Surf','Mint','Cloud','Jet','Amber'].map((name,j)=>[name,8.55,1.9+j*2.5,Math.PI/8,[0x347fbe,0x4fb395,0xe7dcca,0x394453,0xffaf41][j]]),
   ['Ceylon GT',34,-6.75,0,0xc33e37],['Pearl Touring',37,-5.4,0,0x99cacc],
