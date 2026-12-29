@@ -24,7 +24,7 @@ test('every vehicle in the world has a model and every author is credited',()=>{
  const original=global.document;
  global.document={createElement:()=>({getContext:()=>new Proxy({getImageData:()=>({data:new Uint8Array(4)})},{get:(o,k)=>o[k]||(()=>{})})})};
  try{
-  const land=require('./valley.js')(require('./three.min.js')),looks=new Set(land.list.filter(q=>q.look&&q.swap!==2).map(q=>q.look));
+  const land=require('./valley.js')(require('./three.min.js')),looks=new Set(land.list.filter(q=>q.look&&q.swap!==2&&q.livery===undefined).map(q=>q.look));
   assert(looks.size>=12);for(const look of looks)assert(head.models[look],look)
  }finally{if(original===undefined)delete global.document;else global.document=original}
  const page=fs.readFileSync(path.join(__dirname,'index.html'),'utf8'),notes=fs.readFileSync(path.join(__dirname,'CREDITS.md'),'utf8');

@@ -16,6 +16,25 @@ removed, and repacked into `vehicles.bin`, `vehicles-color.jpg` and
 | Buses | [Generic Town Bus](https://sketchfab.com/3d-models/generic-town-bus-14fe03d792914d51b6c6250b393c44fd) | own.guest |
 | Trucks | [LCT 3000 '95 - Low poly model](https://sketchfab.com/3d-models/lct-3000-95-low-poly-model-663a0953c038434a918cb85725c88ffa) | Daniel Zhabotinsky |
 
+## Supercar models (CC BY 4.0)
+
+Also used under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+**Changes made:** resized, simplified, recoloured and given this game's own
+skins, with makers' badges, most textures and some parts removed, then repacked
+into `supercars.bin` and `supercars-color.jpg`. The cars have names from this
+game. Neither the authors nor any car maker endorses this game or is connected
+with it.
+
+| In the game | Model | Author |
+|---|---|---|
+| Ravana GT | [Nissan Skyline R34 GT-R](https://sketchfab.com/3d-models/ff8fb2251dfa4bb9979e7022c5a6666c) | Lexyc16 |
+| Raksha GT-R | [Custom 2017 Nissan GTR](https://sketchfab.com/3d-models/a79151120b524854a958ce46a3b064a8) | Socksthecat |
+| Sigiri V12 | [Saba V12 '95 - Low poly model](https://sketchfab.com/3d-models/3ab977050c334c13b6abb5de078b4957) | Daniel Zhabotinsky |
+| Yaka V12 | [Fictional supercar - V12 Goblin](https://sketchfab.com/3d-models/0a20e49ad5774d778567cb5c3f345786) | ollitei |
+| Kaputa Carbon | [Free Lamborghini Sesto Elemento](https://sketchfab.com/3d-models/d96a03102e744dccae648c381a734d1c) | ALIEEEN |
+| Monara P-One | [Free McLaren P1 GTR](https://sketchfab.com/3d-models/d805bec04cf5407fa7c036c20c726d39) | ALIEEEN |
+| Gajaba W16 | [Bugatti Veyron 16.4 Super Sport - Lowpoly](https://sketchfab.com/3d-models/0ee4c65face949efa4500deb17c79150) | andikapratamaw |
+
 ## Building models (CC BY 4.0)
 
 Also used under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
@@ -40,7 +59,7 @@ were removed from the shutter, flats and school. The authors do not endorse this
 | Hotels and Palm City | [Hi rise apartment building](https://sketchfab.com/3d-models/hi-rise-apartment-building-f8c0a550cd1e441f85b46caeba6632f3) | aitortilla01 |
 
 The files came from [Objaverse](https://huggingface.co/datasets/allenai/objaverse),
-a collection published under ODC-By 1.0, on 29 December 2026.
+a collection published under ODC-By 1.0, on 29 and 30 December 2026.
 
 Keep this file and the in-game credits page (Controls, then Credits) for as long
 as the game uses these models: the licence requires it.

@@ -4,6 +4,16 @@ const crypto=require('node:crypto');
 // The fixed admin password. Server only: never move it into a file the browser loads.
 const ADMIN_PASSWORD='PROJECTMIA';
 
+// True unless the request crossed a public network in the clear. Docker, a home
+// network and web proxies all reach the server from a private address.
+const PRIVATE=/^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|::1$|f[cd][0-9a-f]{2}:|fe80:)/i;
+function safeConnection(req){
+ if(req.socket.encrypted)return true;
+ const h=req.headers,first=v=>String(v||'').split(',')[0].trim();
+ if(/^https:/i.test(h.origin||'')||first(h['x-forwarded-proto']).toLowerCase()==='https'||/proto=https/i.test(h.forwarded||''))return true;
+ const from=[req.socket.remoteAddress,...String(h['x-forwarded-for']||'').split(',')].map(a=>String(a||'').trim().replace(/^::ffff:/i,'')).filter(Boolean);
+ return from.length>0&&from.every(a=>PRIVATE.test(a))
+}
 function createAdminAuth(password,{now=Date.now,ttl=15*60*1000}={}){
  const sessions=new Map(),attempts=new Map();
  const digest=value=>crypto.createHash('sha256').update(value).digest();
@@ -28,4 +38,4 @@ function createAdminAuth(password,{now=Date.now,ttl=15*60*1000}={}){
  function revoke(token){if(typeof token==='string')sessions.delete(token)}
  return {login,valid,revoke}
 }
-module.exports={createAdminAuth,ADMIN_PASSWORD};
+module.exports={createAdminAuth,safeConnection,ADMIN_PASSWORD};

@@ -55,6 +55,10 @@ function valleyRealism(T,renderer,world,view,land){
    }
    return edge<.49?mix(lit,wide,smoothstep(.42,.49,edge)):wide;
   }`;
+ // Three long ceiling strips light the supercar showroom, dimly by day.
+ const SHOWROOM=`
+   bool inShowroom(vec3 p){return p.x>26.8&&p.x<45.6&&p.z>-32.8&&p.z<-19.4&&p.y<3.56;}
+   vec3 stripAt(int i,vec3 p){return vec3(i==0?29.4:i==1?36.2:43.,3.42,clamp(p.z,-32.2,-21.8));}`;
  const shineCode=`
   // Reflection strength for a rough dielectric or metal (Karis approximation).
   vec3 envGain(vec3 f0,float rough,float nv){
@@ -84,7 +88,7 @@ function valleyRealism(T,renderer,world,view,land){
   ${atmosphere}${shadowCode}
   vec3 lin(vec3 c){return pow(max(c,vec3(0.)),vec3(2.2));}
   float fbm(vec2 p){return noise(p)*.5+noise(p*2.03+7.)*.27+noise(p*4.1+3.)*.15+noise(p*8.3)*.08;}
-${shineCode}
+${shineCode}${SHOWROOM}
   // Light glances off hair in a band across the strands.
   float sheen(vec3 n,vec3 v,vec3 l,float strand){
    vec3 t=normalize(vec3(0.,1.,0.)-n*n.y+vec3(.001));t=normalize(t+n*(strand-.5)*.55);
@@ -342,6 +346,10 @@ ${shineCode}
    vec3 e=vec3(1.,.58,.24)*eveningLamps*5.5/(1.+d2*.55);
    c+=e*(matte*max(dot(n,L),0.)+min(gloss(n,sight,L,f0,max(rough,.14)),vec3(4.)));
   }
+  if(inShowroom(point))for(int i=0;i<3;i++){
+   vec3 L=stripAt(i,point)-point;float d2=dot(L,L);L=normalize(L);float power=(.3+eveningLamps*1.15)/(1.+d2*.16);
+   c+=vec3(1.,.9,.74)*power*(matte*(.25+max(dot(n,L),0.))*ao+min(gloss(n,sight,L,f0,max(rough,.16)),vec3(3.)));
+  }
   if(reach<65.)for(int i=0;i<3;i++){
    vec4 lamp=headlamps[i];vec3 delta=point-lamp.xyz;
    vec2 dir=vec2(-sin(lamp.w),-cos(lamp.w));
@@ -465,6 +473,7 @@ ${shineCode}
   bind();gl.texStorage3D(gl.TEXTURE_2D_ARRAY,levels,format,N,N,count);renderer.resetState();
   for(let i=0;i<count;i++){
    const pixels=new Uint8Array(cut(sheet,i,cell));
+   if(alpha===0)for(let k=3;k<pixels.length;k+=4)pixels[k]=0;
    if(alpha){const mask=cut(alpha,i,alpha.naturalWidth/across);for(let k=3;k<pixels.length;k+=4)pixels[k]=mask[k-3]}
    bind();gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);
    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,i,N,N,1,gl.RGBA,gl.UNSIGNED_BYTE,pixels);renderer.resetState();
@@ -481,12 +490,69 @@ ${shineCode}
  // in one go, with paint, wheel spin and lights set per vehicle.
  // Models are CC BY 4.0; the authors are credited in CREDITS.md and in game.
  const garage={ready:false,built:false,kinds:new Map(),meshes:[]},ROOM=48;
+ const PAINTWORK=`
+   // Supercar skins, drawn in body space so they stay sharp up close.
+   // p: metres from the middle of the car, nose towards +z. n: body normal.
+   float hash2(vec2 p){p=fract(p*vec2(127.31,311.73));p+=dot(p,p+34.23);return fract(p.x*p.y);}
+   float vnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x),mix(hash2(i+vec2(0,1)),hash2(i+vec2(1,1)),f.x),f.y);}
+   float band(float x,float a,float b){float w=fwidth(x)+1e-5;return smoothstep(a-w,a+w,x)*(1.-smoothstep(b-w,b+w,x));}
+   float cutoff(float x){float w=fwidth(x)+1e-5;return smoothstep(-w,w,x);}
+   void paintwork(int skin,vec3 p,vec3 n,float nv,vec3 own,out vec3 base,inout float rough,inout float metal){
+    bool top=abs(n.y)>.62;float ax=abs(p.x),flop=pow(1.-nv,1.6);
+    // Flat map of the panel: along the car, then across it or up it.
+    vec2 uv=top?vec2(p.z,ax):vec2(p.z,p.y+.35);
+    base=own;metal=.32;rough=.2;
+    if(skin==1){base=mix(vec3(.075,.012,.21),vec3(.008,.1,.2),smoothstep(.12,.75,flop));base=mix(base,vec3(.01,.2,.13),smoothstep(.6,1.,flop));metal=.72;rough=.2;}
+    else if(skin==2){
+     base=vec3(.008,.045,.42);
+     float s=top||abs(n.z)>.5?band(ax,.1,.34):0.;s=max(s,top||abs(n.z)>.5?band(ax,.39,.42):0.);
+     s=max(s,top||abs(n.z)>.5?0.:band(p.y+.02*p.z,.36,.43));
+     base=mix(base,vec3(.88,.88,.84),s);metal=mix(.35,.05,s);
+    }else if(skin==3){
+     vec2 w=(abs(n.x)>.6?p.zy:abs(n.y)>.5?p.xz:p.xy)/.0085;float fine=clamp(1.6-max(fwidth(w.x),fwidth(w.y))*1.3,0.,1.);
+     float tow=step(.5,fract((floor(w.x)+floor(w.y))*.25)),thread=.55+.45*sin(3.1416*fract(tow>.5?w.x:w.y));
+     base=mix(vec3(.011),vec3(.006+.02*tow*thread+.003*thread),fine);metal=.3;rough=.24;
+     float g=top?band(ax,.42,.455)+band(ax,.475,.485):abs(n.z)>.5?0.:band(p.y-.045*p.z,.6,.632)+band(p.y-.045*p.z,.648,.657);
+     g=max(g,abs(n.z)>.5&&!top?band(p.y,.3,.33):0.);
+     base=mix(base,vec3(.95,.5,.1),clamp(g,0.,1.));metal=mix(metal,1.,clamp(g,0.,1.));
+    }else if(skin==4){
+     // Batik: medallions on indigo, with wax cracks through the dye.
+     vec2 g=uv/.21,id=floor(g),c=fract(g)-.5;float odd=mod(id.x+id.y,2.),r=length(c),a=atan(c.y,c.x);
+     vec3 indigo=vec3(.012,.035,.16),cream=vec3(.83,.7,.45),rust=vec3(.46,.085,.018),teal=vec3(.02,.22,.24);
+     base=mix(indigo,vec3(.05,.012,.03),odd);
+     float petal=.3+.1*cos(a*8.),inner=.17+.045*cos(a*8.+3.1416);
+     base=mix(base,cream,cutoff(petal-r));base=mix(base,odd>.5?rust:teal*.7,cutoff(petal-.045-r));
+     base=mix(base,cream,cutoff(inner-r));base=mix(base,odd>.5?indigo:rust,cutoff(inner-.035-r));base=mix(base,cream,cutoff(.045-r));
+     vec2 e=.5-abs(c);float corner=length(e);base=mix(base,cream,band(corner,.09,.115));base=mix(base,cream,cutoff(.045-corner));
+     float vine=abs(corner-.33);base=mix(base,cream*.8,(1.-smoothstep(.006,.012+fwidth(corner),vine))*.8);
+     float crack=abs(vnoise(uv*23.)-.5)+.6*abs(vnoise(uv*61.)-.5);base=mix(base,base*.5+indigo*.4,.55*(1.-smoothstep(.02,.055,crack)));
+     metal=.08;rough=.24;
+    }else if(skin==5){
+     // Three-wheeler: green tub, yellow belt, black hood and painted diamonds.
+     base=vec3(.008,.2,.065);float y=p.y;
+     if(!top){base=mix(base,vec3(1.,.55,.02),band(y,.56,.7));base=mix(base,vec3(.6,.02,.012),band(y,.53,.553)+band(y,.707,.73));
+      vec2 q=vec2(abs(fract(p.z/.2)-.5)*.2,abs(y-.63));base=mix(base,vec3(.6,.02,.012),cutoff(.045-q.x-q.y)*step(.3,abs(n.x)));base=mix(base,vec3(.95,.9,.75),cutoff(.02-q.x-q.y)*step(.3,abs(n.x)));}
+     else{base=mix(base,vec3(1.,.55,.02),band(ax,.3,.4));base=mix(base,vec3(.6,.02,.012),band(ax,.27,.29)+band(ax,.41,.43));}
+     base=mix(base,vec3(.012),smoothstep(.985,.995,y)*step(abs(p.z+.4),1.3));metal=.12;
+    }else if(skin==6){
+     // Raksha flame: tongues run back from the nose.
+     float s=2.3-p.z,q=top?ax*1.05+.2:p.y*1.25;q+=.05*sin(s*4.2)+.05*(vnoise(vec2(s*2.4,q*5.))-.5);
+     float wave=abs(sin(q*10.2+.9*sin(s*1.7))),reach=.75+2.35*pow(wave,1.6)*(.62+.38*sin(q*5.+1.));
+     float f=reach-s,t=clamp(s/max(reach,.01),0.,1.);
+     vec3 fire=mix(vec3(1.,.62,.06),vec3(1.,.16,.008),smoothstep(.0,.55,t));fire=mix(fire,vec3(.42,.008,.004),smoothstep(.5,1.,t));
+     base=mix(vec3(.008,.006,.007),fire,cutoff(f));base=mix(base,vec3(1.,.72,.25),band(f,-.004,.022));
+     base=mix(base,vec3(.0,.33,.3),band(f,-.075,-.05)*.9);metal=mix(.4,.15,cutoff(f));
+    }else if(skin==7){base=vec3(.74,.78,.83);metal=1.;rough=.07;}
+    else if(skin==8){base=mix(vec3(.004,.2,.25),vec3(.02,.42,.36),smoothstep(.2,1.,p.y));base=mix(base,vec3(.8,.3,.5),smoothstep(.25,.95,flop)*.75);metal=.5;rough=.18;}
+    // Metallic flake sparkles only close up.
+    if(skin!=3&&skin!=4&&skin!=7){vec2 k=(top?p.xz:p.zy)*260.;float near=clamp(1.3-max(fwidth(k.x),fwidth(k.y)),0.,1.);base*=1.+near*.55*(hash2(floor(k))-.45);}
+   }`;
  function rideMaterial(unit,uvs,hubs,glass,sheet,still){
   const set={...uniforms,rideSheet:sheet,unit:{value:unit},uvs:{value:uvs},hubs:{value:hubs},localLight:shared.localLight,rain:shared.rain};
   const vertex=`
    attribute vec4 pigment,make,ride;attribute float lit;
    uniform float unit,uvs;uniform vec3 hubs[7];
-   varying vec2 st;varying vec3 vN,point,vPaint;varying vec4 vTone;varying vec4 vMake;varying float vLit,vHigh;
+   varying vec2 st;varying vec3 vN,point,vPaint,vBody,vShape;varying vec4 vTone;varying vec4 vMake;varying float vLit,vHigh,vSkin;
    void main(){
     vec3 p=position*unit,n=normal;vec4 made=floor(make*255.+.5);
     int axle=int(mod(made.w,16.));
@@ -498,14 +564,14 @@ ${shineCode}
     vec3 fit=vec3(dot(instanceMatrix[0].xyz,instanceMatrix[0].xyz),dot(instanceMatrix[1].xyz,instanceMatrix[1].xyz),dot(instanceMatrix[2].xyz,instanceMatrix[2].xyz));
     n/=max(fit,vec3(1e-6));
     vHigh=p.y*sqrt(fit.y);vec4 w=modelMatrix*instanceMatrix*vec4(p,1.);
-    point=w.xyz;vN=mat3(instanceMatrix)*n;st=uv*uvs;vTone=pigment;vMake=vec4(make.xy,made.z,floor(made.w/16.));vPaint=ride.rgb;vLit=lit;
+    point=w.xyz;vN=mat3(instanceMatrix)*n;st=uv*uvs;vTone=pigment;vMake=vec4(make.xy,made.z,floor(made.w/16.));vPaint=ride.rgb;vLit=mod(lit,4.);vSkin=floor(lit*.25+.01);vBody=p;vShape=normal;
     gl_Position=projectionMatrix*viewMatrix*w;
    }`;
   const mat=new T.ShaderMaterial({side:T.DoubleSide,transparent:glass,depthWrite:!glass,uniforms:set,vertexShader:vertex,fragmentShader:`
-   varying vec2 st;varying vec3 vN,point,vPaint;varying vec4 vTone;varying vec4 vMake;varying float vLit,vHigh;
+   varying vec2 st;varying vec3 vN,point,vPaint,vBody,vShape;varying vec4 vTone;varying vec4 vMake;varying float vLit,vHigh,vSkin;
    uniform highp sampler2DArray rideSheet,photoColor;uniform float photoReady,photoTone[${PHOTO.length}];uniform vec3 localLight[6];uniform vec4 roomLamps[4];uniform float rain;
    ${atmosphere}${shadowCode}${shineCode}
-   float speck(vec3 p){p=fract(p*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
+   float speck(vec3 p){p=fract(p*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}${still?'':SHOWROOM+PAINTWORK}
    void main(){
     vec3 sight=cameraPosition-point;float reach=length(sight);sight/=reach;
     vec3 plane=normalize(cross(dFdx(point),dFdy(point)));if(dot(plane,sight)<0.)plane=-plane;
@@ -534,9 +600,10 @@ ${shineCode}
      base=texture(rideSheet,vec3(st,vMake.z-1.)).rgb;painted=0.;
      if(lamp0>4.5){float dark=dot(base,vec3(.3,.59,.11));window=smoothstep(.09,.03,dark)*step(abs(plane.y),.3);base*=1.35;rough=mix(rough,.12,window);}
     }
-    if(lamp0>3.5&&lamp0<4.5)window=1.;`:`if(vMake.z>.5){vec4 t=texture(rideSheet,vec3(st,vMake.z-1.));base=mix(t.rgb,vPaint*min(t.r/.214,1.3)*.8,t.a);painted=t.a;rough=mix(rough+.25,rough,t.a);}`}
+    if(lamp0>3.5&&lamp0<4.5)window=1.;`:`if(vMake.z>.5){vec4 t=texture(rideSheet,vec3(st,vMake.z-1.));base=mix(t.rgb,vPaint*min(t.r/.214,1.3)*.8,t.a);painted=t.a;rough=mix(rough+.25,rough,t.a);}
+    if(vSkin>.5&&painted>.5)paintwork(int(vSkin+.5)-1,vBody,normalize(vShape),clamp(dot(n,sight),0.,1.),vPaint*.8,base,rough,metal);`}
     // Road dust collects low on the body.
-    float dust=(1.-smoothstep(.1,.75,vHigh))*.22*(1.-rain*.7)*${still?'.8':'1.'};
+    float dust=(1.-smoothstep(.1,.75,vHigh))*.22*(1.-rain*.7)*${still?'.8':'(vSkin>.5?.25:1.)'};
     base=mix(base,vec3(.19,.14,.095),dust*(.7+.3*speck(floor(point*90.))));rough=clamp(rough+dust*.8-rain*.1,.05,1.);
     float nv=max(dot(n,sight),.001);
     bool inside=abs(point.x)<2.75&&point.z>-3.36&&point.z<20.9&&point.y<3.25;
@@ -557,6 +624,13 @@ ${shineCode}
      c+=vec3(1.,.58,.24)*eveningLamps*5.5/(1.+d2*.55)*(matte*max(dot(n,L),0.)+min(gloss(n,sight,L,f0,max(rough,.14)),vec3(4.)));
     }
     if(inside)for(int i=0;i<4;i++){vec3 L=roomLamps[i].xyz-point;float d2=dot(L,L);L=normalize(L);c+=vec3(1.,.72,.42)*roomLamps[i].w/(1.+d2*.35)*(matte*(.35+max(dot(n,L),0.))+min(gloss(n,sight,L,f0,max(rough,.14)),vec3(3.)));}
+    ${still?'':`if(inShowroom(point))for(int i=0;i<3;i++){
+     vec3 L=stripAt(i,point)-point;float d2=dot(L,L);L=normalize(L);float power=(.35+eveningLamps*1.5)/(1.+d2*.16);
+     c+=vec3(1.,.9,.74)*power*(matte*(.2+max(dot(n,L),0.))+min(gloss(n,sight,L,f0,max(rough,.12)),vec3(5.)));
+     // The strip itself, mirrored in the lacquer.
+     vec3 up=mirror*(3.42-point.y)/max(mirror.y,.05);vec3 hit=point+up;float line=smoothstep(.2,.08,abs(hit.x-stripAt(i,point).x))*step(.05,mirror.y)*step(-32.2,hit.z)*step(hit.z,-21.8);
+     c+=vec3(1.,.93,.8)*line*(.5+eveningLamps*1.1)*(painted*(.05+.6*pow(1.-nv,4.))+envGain(f0,rough,nv)*.8);
+    }`}
     int lamp=int(vMake.w+.5);float on=max(vLit,0.);
     if(lamp==1)c+=vec3(1.,.91,.72)*on*5.*smoothstep(.02,.4,max(base.r,base.g));
     if(lamp==2)c+=vec3(base.r,base.g*.35,base.b*.2)*on*3.;
@@ -570,17 +644,19 @@ ${shineCode}
  async function loadVehicles(){
   await loadModels('vehicles',true);
   garage.rides=land.list.filter(q=>q.look&&garage.kinds.has(q.look)&&q.swap!==2);garage.ready=true
+  await loadModels('supercars',true,true);
+  garage.rides=land.list.filter(q=>q.look&&garage.kinds.has(q.look)&&q.swap!==2);garage.supers=true
  }
  async function loadBuildings(){
   await loadModels('buildings',false);
   garage.homes=land.list.filter(q=>q.look&&garage.kinds.has(q.look)&&q.swap===2);garage.built=true
  }
- async function loadModels(title,moving){
-  const [file,colour,mask]=await Promise.all([fetch(title+'.bin?v=4'),picture(title+'-color'),moving?picture(title+'-mask'):null]);
+ async function loadModels(title,moving,bare=false){
+  const [file,colour,mask]=await Promise.all([fetch(title+'.bin?v=4'),picture(title+'-color'),moving&&!bare?picture(title+'-mask'):null]);
   if(!file.ok)throw Error('models are missing');
   const data=await new Response(file.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),length=new DataView(data).getUint32(4,true);
   const head=JSON.parse(new TextDecoder().decode(new Uint8Array(data,8,length))),from=8+length,[across,,cell]=head.sheet;
-  const sheet={value:await stack(colour,across,cell,head.layers,small()?cell/4:moving?cell:cell,renderer.getContext().SRGB8_ALPHA8,mask)};
+  const sheet={value:await stack(colour,across,cell,head.layers,small()?cell/4:moving?cell:cell,renderer.getContext().SRGB8_ALPHA8,bare?0:mask)};
   for(const [name,m] of Object.entries(head.models)){
    const hubs=Array.from({length:7},(_,i)=>new V(...(m.hubs[i-1]||[0,0,0]))),kind={lods:[]};
    for(const l of m.lods){
@@ -618,9 +694,9 @@ ${shineCode}
    if(q.omit||q.skip)continue;
    const kind=garage.kinds.get(q.look),e=q.matrix.elements,d=hypot(e[12]-eye.x,e[13]-eye.y,e[14]-eye.z);
    if(!kind||d>REACH)continue;
-   const l=kind.lods[d<(q.look==='bike'?13:q.look==='bus'?20:27)?0:1];if(l.count>=ROOM)continue;
+   const l=kind.lods[d<(q.look==='bike'?13:q.look==='bus'||q.livery!==undefined?20:27)?0:1];if(l.count>=ROOM)continue;
    const i=l.count++;for(const m of l.parts)m.setMatrixAt(i,q.matrix);
-   const c=lacquer(q.tint??0xffffff);l.paint.setXYZW(i,c[0],c[1],c[2],(q.spin||0)%(PI*2));l.lit.setX(i,q.lit===undefined?evening:q.lit?1:0)
+   const c=lacquer(q.tint??0xffffff);l.paint.setXYZW(i,c[0],c[1],c[2],(q.spin||0)%(PI*2));l.lit.setX(i,(q.lit===undefined?evening:q.lit?1:0)+(q.livery===undefined?0:4*(q.livery+1)))
   }
   for(const kind of garage.kinds.values())for(const l of kind.lods){
    for(const m of l.parts){m.count=l.count;m.visible=l.count>0;m.instanceMatrix.needsUpdate=true}
@@ -837,7 +913,7 @@ ${shineCode}
    }
    mow(eye);parade(eye)
   },
-  get rides(){return garage.ready},get built(){return garage.built},
+  get rides(){return garage.ready},get supers(){return !!garage.supers},get built(){return garage.built},
   hide(){for(const m of garage.meshes)m.visible=false;for(const p of plants){p.far.visible=false;if(p.near)p.near.visible=false}for(const c of cells.values())if(c.mesh)c.mesh.visible=false},
   // Performance mode should not even walk over the detailed plants.
   attach(on){

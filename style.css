@@ -218,3 +218,15 @@ body.high #shade{background:linear-gradient(#0b122f50,transparent 16%)}
 
 @media(min-width:741px) and (pointer:fine){#destinations{max-height: min(51vh,485px);overflow-y:auto;padding-right:6px;scrollbar-color:#8e8d99 transparent}#atlasBody{align-items:start}}
 #creditsPage a{color:#ffd171}#creditsPage .row span{text-align:right}#creditsPage p{margin:12px 0}#closeCredits,#openCredits{width:auto;height:auto;min-height:33px;padding:7px 14px;border-radius:17px;font-size:13px}
+
+/* Admin menu */
+#adminDebug{width:min(560px,92vw);box-sizing:border-box}
+#adminDebug h2{margin:0 0 4px;font-size:20px}
+#adminDebug p{margin:0 0 14px;opacity:.75;font-size:14px}
+#adminDebug button{all:unset;box-sizing:border-box;min-height:42px;padding:8px 12px;border-radius:10px;background:#2a3444;border:1px solid #3d4a5e;color:#fff;font:600 14px/1.25 system-ui,sans-serif;text-align:center;cursor:pointer}
+#adminDebug button:hover{background:#37445a}
+#adminDebug button:focus-visible{outline:2px solid #ffc75f;outline-offset:2px}
+#adminDebug :is(input,select){box-sizing:border-box;min-height:42px;padding:8px 10px;border-radius:10px;border:1px solid #3d4a5e;background:#0f151d;color:#fff;font:14px system-ui,sans-serif}
+#adminDebug .adminGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:12px 0}
+#adminStatus{min-height:20px;margin:10px 0;color:#ffd98f;font-size:14px}
+#adminDebug [hidden]{display:none}

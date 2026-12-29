@@ -13,7 +13,7 @@ function run(model,lightData){
  const T=THREE, V=T.Vector3,canvas=$('world'),fx=$('fx'),ink=fx.getContext('2d'),lights=[true,true,true,false,true,true,true,true];
  const land=valley(T);
  model.life.connect(land);land.locals=model.life.actors;
- let alt=0,offset=0,minOfDay=970,day=1,warm=0;
+ let alt=0,offset=0,minOfDay=valleyRules.time.start,day=1,warm=0;
  const engine=renderHouse(T,canvas,model,lights,lightData,land),cam=engine.view,p=new V();
  const {min,max,sin,cos,abs,PI}=Math,clamp=(x,a,b)=>max(a,min(b,x));
  const paintCast=castView(T,model,software),portraits=new Map();
@@ -869,6 +869,13 @@ function run(model,lightData){
   if(!engineNote)return;
   if(!on){engineNote.stop();engineNote=null;return}
   let k=abs(land.bike.speed);
+  if(isSuper(land.bike)){
+   // Revs climb through each gear and drop on the change.
+   const top=valleyRules.tune[land.bike.num][0]/5.2,gear=min(5,Math.floor(k/top)),rev=(k-gear*top)/top;
+   engineNote.type='sawtooth';engineNote.frequency.setTargetAtTime(58+gear*7+rev*74+sin(rideTime*31)*1.5,audioCtx.currentTime,.05);
+   volumeNode.gain.setTargetAtTime(.018+.012*rev,audioCtx.currentTime,.05);return
+  }
+  engineNote.type='triangle';
   engineNote.frequency.setTargetAtTime(46+3.85*k+sin(rideTime*27)*2,audioCtx.currentTime,.038);
   volumeNode.gain.setTargetAtTime(.045+k*.002,audioCtx.currentTime,.04)
  }
@@ -919,8 +926,10 @@ function run(model,lightData){
   if(ctrl.riding)return;
   const v=nearestBike(),d=meters(v.x,v.z),back=inYard()&&abs(p.z+3.35)<1.35;
   if(back&&(!model.yard.open||d>1.2))return {run:toggleYard,label:(model.yard.open?'Close':'Open')+' yard roller'};
+  const big=isSuper(v);
+  if(big&&d<2.9&&v.driver==null&&!canDrive(v)&&ctrl.actor)return {run:()=>carPage(v),label:v.name+' · '+cash(valleyRules.prices[v.num])};
   if(d<2.14&&v.driver==null&&!canDrive(v)&&ctrl.actor)return {run:()=>navigate(valleyRules.dealer),label:v.name+' locked · Find Valley Motors'};
-  if(d<2.14&&abs(alt-land.surfaceAt(v.x,v.z))<1&&!(p.z< -3.35&&v.z> -3.35&&!model.yard.clear))
+  if(d<(big?2.85:2.14)&&abs(alt-land.surfaceAt(v.x,v.z))<1&&!(p.z< -3.35&&v.z> -3.35&&!model.yard.clear))
    return {run:()=>mount(v),label:(v.driver!=null?'Ride pillion · ':'Ride · ')+v.name+(inYard()?'   /   Y Roller':'')}
  }
  function park(send=true){
@@ -935,7 +944,7 @@ function run(model,lightData){
  }
  function sit(v,guest){
   endAction();land.bike=v;ctrl.outside=true;ctrl.riding=true;ctrl.passenger=guest;ctrl.vehicle=v.num;ctrl.weapon=0;
-  if(!guest)v.driver=ctrl.actor.id;
+  if(!guest){v.driver=ctrl.actor.id;if(isSuper(v)&&(bank.data.paint[v.num]||0)!==(v.skin||0))respray(v,bank.data.paint[v.num]||0)}
   ctrl.seat=guest?max(0,v.passengers.indexOf(ctrl.actor.id)):0;tracking=false;roadcam=true;orbit=ridePitch=pitch=0;
   yaw=v.yaw;p.x=v.x;p.z=v.z;alt=land.surfaceAt(p.x,p.z);p.y=alt+1.5;
   if(inYard()&&!model.yard.open)toggleYard();
@@ -952,7 +961,7 @@ function run(model,lightData){
    }
    ctrl.outside=!inHouse(p.x,p.z);pitch=-.28;stop();landscapeUI();updateRoom(true);network.nudge();return
   }
-  if(meters(v.x,v.z)>2.4)return;
+  if(meters(v.x,v.z)>(isSuper(v)?2.9:2.4))return;
   const guest=v.driver!=null;if(!guest&&!canDrive(v))return show('Locked · Buy at Valley Motors');
   if(network.playing){seatRequest=true;network.send('board',v.num,+guest);show('Taking seat…');return}
   sit(v,false)
@@ -971,13 +980,13 @@ function run(model,lightData){
   landscapeUI();updateRoom(true);show('Welcome back · '+ctrl.actor.name,3)
  }
  function saveSolo(){
-  try{localStorage.setItem('valley.world.13',JSON.stringify({actor:ctrl.actor.id,t,offset,lights,door:model.gate.open,yard:model.yard.open,fleet:land.fleet.map(v=>[v.x,v.z,v.yaw,v.fuel,v.condition]),player:progress()}));show('Game saved')}catch{show('Save unavailable on this device')}
+  try{localStorage.setItem('valley.world.13',JSON.stringify({actor:ctrl.actor.id,t,offset,lights,door:model.gate.open,yard:model.yard.open,fleet:land.fleet.map(v=>[v.x,v.z,v.yaw,v.fuel,v.condition,v.skin||0]),player:progress()}));show('Game saved')}catch{show('Save unavailable on this device')}
  }
  function loadSolo(){
   const w=JSON.parse(localStorage.getItem('valley.world.13')||'null');
   if(!w)return;
   takeOver(life.actors[w.actor]);t=w.t;offset=w.offset;Object.assign(lights,w.lights);model.gate.open=w.door;model.yard.open=w.yard;
-  land.fleet.forEach((v,i)=>{if(w.fleet[i])[v.x,v.z,v.yaw,v.fuel,v.condition]=w.fleet[i]});
+  land.fleet.forEach((v,i)=>{if(w.fleet[i])[v.x,v.z,v.yaw,v.fuel,v.condition,v.skin=0]=w.fleet[i]});
   resumeProgress(w.player);engine.relight()
  }
  function world(state,queue,first){
@@ -989,8 +998,10 @@ function run(model,lightData){
   if(!queue.some(e=>['board','park'].includes(e.type))){
    for(const row of state.bikes){
     const v=land.fleet[row.num];if(!v)continue;
+    const skin=queue.some(e=>e.type==='livery'&&e.value===row.num)?v.skin:row.skin||0;
     if(!(ctrl.riding&&!ctrl.passenger&&row.driver===me&&v.num===ctrl.vehicle))Object.assign(v,row);
     else {v.passengers=row.passengers||[];v.fares=row.fares||0;if(!queue.some(e=>e.type==='headlights'))v.lights=row.lights}
+    v.skin=skin
    }
    const vehicle=state.bikes.find(v=>v.driver===me||v.passengers?.includes(me));
    if(vehicle&&!ctrl.riding)sit(land.fleet[vehicle.num],vehicle.driver!==me);
@@ -1043,6 +1054,7 @@ function run(model,lightData){
   show('හෝමාගම පොලිසිය  ·  Wanted '+wanted+'/5',3)
  }
  function patrol(dt){
+  tidyPreviews();
   for(const [index,car] of patrols.entries()){
    const {r}=car,elapsed=car.lastTime===null?0:max(0,min(.2,t-car.lastTime));car.lastTime=t;
    const clock=(t-car.delay)*4.8+index*61,phase=clock%(2*r.length-2),dir=phase<r.length-1?1:-1;
@@ -1256,6 +1268,7 @@ function run(model,lightData){
  }
  let hire=null,inspectionActive=false,inspect=roadwork.inspection(),job=null;
  const locations=roadwork.checkpoints(land);
+ const isSuper=v=>v.num>=valleyRules.supers;
  const canDrive=v=>valleyRules.canDrive(ctrl.actor?.id,v.num,bank.data?.owned);
  const cash=n=>'Rs '+n.toLocaleString('en-US');
  const nearest=points=>points.reduce((a,b)=>roadwork.distance(p,a)<roadwork.distance(p,b)?a:b);
@@ -1273,6 +1286,7 @@ function run(model,lightData){
  function sales(){
   const d=bank.data,row=menu('Valley Motors',cash(d.cash)+'  /  Car keys stay with your character. Track your purchase to collect it.');
   for(const [key,price] of Object.entries(valleyRules.prices)){
+   if(+key>=valleyRules.supers)continue;
    const v=land.fleet[+key],owned=canDrive(v);
    row(v.name+' · '+v.kind,owned?'Track':cash(price),()=>{
     if(owned)return navigate(v);
@@ -1286,6 +1300,52 @@ function run(model,lightData){
    })
   }
  }
+ // ---- Supercars. Each has its own page; every skin comes free with the car.
+ const kmh=v=>Math.round(valleyRules.tune[v.num][0]*3.6),wearing=v=>valleyRules.paints[v.skin||0][0];
+ const atShowroom=v=>v?meters(v.x,v.z)<4.5||roadwork.distance(p,valleyRules.showroom)<2.8:roadwork.distance(p,valleyRules.showroom)<2.8;
+ function showroom(){
+  const row=menu('Valley Supercars',cash(bank.data.cash)+'  /  Every skin is free with the car.');
+  land.fleet.filter(isSuper).sort((a,b)=>valleyRules.prices[a.num]-valleyRules.prices[b.num]).forEach(v=>{
+   row(v.name+' · '+kmh(v)+' km/h',canDrive(v)?'Yours  ›':cash(valleyRules.prices[v.num])+'  ›',()=>carPage(v));
+   $('kitRows').lastChild.style.borderLeft='7px solid #'+v.color.toString(16).padStart(6,'0')
+  })
+ }
+ function carPage(v){
+  const d=bank.data,price=valleyRules.prices[v.num],owned=canDrive(v),row=menu(v.name,kmh(v)+' km/h  /  '+(owned?'Yours · '+wearing(v):cash(price)+' · You have '+cash(d.cash)));
+  if(owned)row('Take me to it',Math.round(meters(v.x,v.z))+' m  ›',()=>navigate(v));
+  else row('Buy '+v.name,d.cash<price?'Need '+cash(price-d.cash)+' more':cash(price),d.cash<price?null:()=>{
+   const confirm=menu(v.name,'Price '+cash(price)+' · Balance after purchase '+cash(d.cash-price));
+   confirm('Buy car','Confirm',()=>{
+    if(!atShowroom(v)||canDrive(v)||bank.data.cash<price)return;
+    const n=v.preview??0;v.preview=undefined;
+    bank.data.owned.push(v.num);bank.charge(v.name,-price);respray(v,n);
+    market.sync();network.persist();tone(640,.2,.06,1080);
+    if(meters(v.x,v.z)<4.5){panel.close();show(v.name+' is yours · E to drive',4)}else navigate(v)
+   });
+   confirm('Back','‹',()=>carPage(v))
+  });
+  row(owned?'Change skin':'See it in another skin',(owned?wearing(v):valleyRules.paints[v.preview??v.skin??0][0])+'  ›',()=>carSkins(v));
+  if(atShowroom())row('All supercars','‹',showroom)
+ }
+ function carSkins(v){
+  const owned=canDrive(v),near=meters(v.x,v.z)<9,row=menu(v.name+' skins',owned?'Friends see the skin you choose.':'Look at it on the car. Free when you buy it.');
+  valleyRules.paints.forEach(([name,colour],n)=>{
+   const on=owned?(v.skin||0)===n:(v.preview??v.skin??0)===n;
+   row(name,on?'Showing':owned?'Apply':'Show me',on||!owned&&!near?null:()=>{
+    if(owned){
+     if(v.driver!=null&&v.driver!==ctrl.actor.id)return show(v.name+' is out with a friend. Try again when it is parked.',3);
+     respray(v,n);market.sync();network.persist()
+    }else v.preview=n;
+    tone(520,.12,.04,780);changed=true;
+    if(near){panel.close();show(v.name+' · '+name+(owned?'':' · E for more'),3)}else carSkins(v)
+   });
+   $('kitRows').lastChild.style.borderLeft='7px solid #'+(n?colour:v.color).toString(16).padStart(6,'0')
+  });
+  row('Back','‹',()=>carPage(v))
+ }
+ function respray(v,n){if(bank.respray(v.num,n)){v.skin=n;v.preview=undefined;network.send('livery',v.num,n);network.nudge()}}
+ // Showroom previews last until you walk away.
+ function tidyPreviews(){for(const v of land.fleet)if(v.preview!==undefined&&meters(v.x,v.z)>12)v.preview=undefined}
  function workMenu(){
   const row=menu('Work & vehicles','Choose a job or mark a destination on the map.');
   if(ctrl.riding&&land.bike.kind==='tuk'&&!ctrl.passenger)row('Three-wheeler fares','Open  ›',taxiMenu);
@@ -1302,9 +1362,10 @@ function run(model,lightData){
    })
   }
   row('Valley Motors','Find showroom',()=>navigate(valleyRules.dealer));
+  row('Valley Supercars','Find showroom',()=>navigate(valleyRules.showroom));
   row('Nearest available bike','Track',()=>{const v=availableBike();if(v)navigate(v);else show('All bikes are in use.')});
   for(const num of bank.data.owned){
-   const v=land.fleet[num];row(v.name+' · Owned',Math.round(meters(v.x,v.z))+' m  ›',()=>navigate(v))
+   const v=land.fleet[num];row(v.name+' · Owned',Math.round(meters(v.x,v.z))+' m  ›',()=>isSuper(v)?carPage(v):navigate(v))
   }
   row('Nearest filling station','Track',()=>navigate(nearest(pumps.map(([x,z])=>({x,z,name:'Fuel station'})))));
   if(land.destination)row('Route to '+land.destination.name,'Clear',()=>navigate(null))
@@ -1391,6 +1452,7 @@ function run(model,lightData){
    land.vault.monk.talk(t,minOfDay);townLine={actor:land.vault.monk,text:'නොමිලේ. අරගෙන යන්න.',strength:1,until:t+3.65};storeroom()
   }};
   if(roadwork.distance(p,valleyRules.dealer)<2.8)return {label:'Valley Motors · Buy vehicles',run:sales};
+  if(!ctrl.riding&&atShowroom())return {label:'Nuwan · Valley Supercars',run:showroom};
   const c=campus();
   if(c){
    const up=alt>11.8;
@@ -1603,6 +1665,7 @@ function run(model,lightData){
    $('kmh').textContent='P'
   }else if(ride){
    const approach=(x,target,rate)=>x+clamp(target-x,-rate,rate);
+   const tune=valleyRules.tune[bike.num];
    const car=bike.kind==='car',tuk=bike.kind==='tuk',radius=car?.94:tuk?.62:.36;
    const patrolClear=(x,z)=>![officer,...patrols].some(car=>trafficDepth(car,x,z,radius,alt)>0);
    const open=(x,z)=>patrolClear(x,z)&&land.can(x,z,radius,alt)&&!(abs(x)<2.65&&abs(z+3.35)<.54&&!model.yard.clear);
@@ -1615,7 +1678,7 @@ function run(model,lightData){
    const throttle=bike.fuel>0&&bike.condition>0?clamp(a,-1,1):0,turn=clamp(b,-1,1),paved=land.road(p.x,p.z);
    let v=bike.speed;
    let braking=key(' ')||v*throttle<-.1;
-   v=approach(v,key(' ')?0:throttle*(throttle<0?4:paved?(car?29:tuk?15:(bike.num>=4&&bike.num<=7)?25:21):10),advance*(braking?(weather?13:18):!throttle?3.7:car?6.2:7.8));
+   v=approach(v,key(' ')?0:throttle*(throttle<0?4:paved?(tune?tune[0]:car?29:tuk?15:(bike.num>=4&&bike.num<=7)?25:21):10),advance*(braking?(weather?13:tune?26:18):!throttle?3.7:tune?tune[1]:car?6.2:7.8));
    // Steering requires motion and ramps in smoothly at low speed.
    const steer=turn*(v<-.15?-1:1)*(car?1.4:tuk?1.61:1.99)*max(.36,1-.024*abs(v))*min(1,abs(v)/1.8);
    yaw-=steer*advance;bike.yaw=yaw;
@@ -1705,6 +1768,7 @@ function run(model,lightData){
   if(see){
    cam.position.set(p.x+radius*sin(facing),p.y+.34+radius*(ride?.269+.53*grade:.215)+radius*sin(ride?ridePitch:-pitch*.55),p.z+radius*cos(facing));
    cam.position.y=max(cam.position.y,land.surfaceAt(cam.position.x,cam.position.z,alt)+.45);
+   if(land.showroom.covered(cam.position.x,cam.position.z))cam.position.y=min(cam.position.y,3.2);
    cam.rotation.set((ride?-.241-.63*ridePitch-.57*grade:-.249+.61*pitch),facing,0,'YXZ')
   }else{
    cam.position.copy(p);cam.rotation.set(ride?-.21-ridePitch-slope*.65:pitch,facing,0,'YXZ')
@@ -1713,7 +1777,7 @@ function run(model,lightData){
  }
  function advanceClock(){
   if(network.playing){show('Everyone shares the same clock.');return}
-  bank.tick(180);bank.save();offset=(offset+180)%1440;changed=true;show('Three hours later',1.2)
+  bank.tick(180);bank.save();offset+=(valleyRules.secondsAt(minOfDay+180)-valleyRules.secondsAt(minOfDay)+valleyRules.time.day+valleyRules.time.night)%(valleyRules.time.day+valleyRules.time.night);changed=true;show('Three hours later',1.2)
  }
  $('location').onclick=advanceClock;
  $('location').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();advanceClock()}};
@@ -1776,7 +1840,7 @@ function run(model,lightData){
   }
   if(cat.scratch<.1)cat.chirped=false;
   if(toastTimer<=0)$('toast').classList.remove('show');
-  minOfDay=(970+offset+Math.floor(elapsed*2))%1440;
+  minOfDay=valleyRules.clockAt(valleyRules.secondsAt(valleyRules.time.start)+offset+elapsed);
   const sunHeight=sin(PI*(minOfDay-360)/720),phase=clamp(.51+sunHeight*2.95,0,1);
   day=phase*phase*(3-2*phase);warm=Math.round(100*clamp(1-abs(sunHeight-.061)*3.37,0,1))/100;
   document.body.classList.toggle('daytime',day>.48);
@@ -1836,7 +1900,7 @@ function run(model,lightData){
  const adminDialog=document.createElement('dialog');adminDialog.id='adminDebug';
  adminDialog.setAttribute('aria-label','Admin debugging');
  Object.assign(adminDialog.style,{maxWidth:'min(560px,90vw)',maxHeight:'85vh',overflow:'auto',padding:'20px',border:'1px solid #667',borderRadius:'12px',background:'#18202b',color:'#fff',fontFamily:'sans-serif'});
- adminDialog.innerHTML='<h2>Admin debugging</h2><p>Sign in to use player and world controls.</p><form id="adminLogin"><label>Password <input id="adminPassword" type="password" autocomplete="current-password" required></label> <button type="submit">Sign in</button></form><div id="adminControls" hidden><label>Player <select id="adminTarget"></select></label> <button type="button" id="adminRefresh">Refresh players</button><div id="adminActions" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px"></div></div><p id="adminStatus" role="status"></p><button type="button" id="adminClose">Close</button>';
+ adminDialog.innerHTML='<h2>Admin debugging</h2><p>Sign in to use player and world controls.</p><form id="adminLogin"><label>Password <input id="adminPassword" type="password" autocomplete="current-password" required></label> <button type="submit">Sign in</button></form><div id="adminControls" hidden><label>Player <select id="adminTarget"></select></label> <button type="button" id="adminRefresh">Refresh players</button><div id="adminActions" class="adminGrid"></div></div><p id="adminStatus" role="status"></p><button type="button" id="adminClose">Close</button>';
  document.body.append(adminDialog);
  const adminStatus=adminDialog.querySelector('#adminStatus'),adminControls=adminDialog.querySelector('#adminControls'),adminLogin=adminDialog.querySelector('#adminLogin'),adminTarget=adminDialog.querySelector('#adminTarget');
  function refreshAdminPlayers(){

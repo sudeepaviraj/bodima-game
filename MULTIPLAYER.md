@@ -98,6 +98,28 @@ world and select **Run scenarios**. The scenarios move the player and change
 the test wallet. The private server injects these controls into its own page
 only. Restart it between runs to reset the test world.
 
+## Supercars
+
+**Valley Supercars** is the showroom across the road from Valley Motors, a short
+walk from the boarding house and marked **S** on the map. Walk up to a car and
+press **E** to see its price, try skins on it and buy it, or talk to Nuwan at the
+back. Seven cars cost Rs 450,000 to Rs 1,500,000 and reach 137 to 198 km/h.
+
+Every skin is free with the car. Change it later from **I**, **Work & vehicles**,
+then the car. The server keeps the skin with the car, so everyone sees it, and
+only accepts a change from an owner while nobody else is driving. As with the
+other cars, there is one of each in the world: friends who also buy one share it,
+and it takes the skin of whoever drives it.
+
+The prices, speeds and skins are listed in `rules.js`. `supercars.js` builds the
+showroom, and `paintwork()` in `realism.js` draws the skins. High graphics loads
+`supercars.bin` (about 3 MB with textures); Performance mode uses simple shapes.
+
+## Day and night
+
+Daylight lasts 18 real minutes and night 4. A new world starts at 8:00 AM. Change
+`time` in `rules.js` to adjust this; every player must reload to stay in step.
+
 ## Admin debugging
 
 The admin password is always `PROJECTMIA`, in capitals. It is set in
@@ -111,10 +133,11 @@ openAdminMenu()
 
 Enter the password in the menu, choose an online player, and use the buttons.
 The server checks every command and the session expires after 15 minutes. This
-is one shared admin password, not a full account or role system. Remote admin
-requests require HTTPS. When an HTTPS reverse proxy connects to the Node server
-over loopback, set `ADMIN_TRUST_PROXY=1` and ensure that only the trusted proxy can
-reach the Node server. Admin actions that affect a player's local inventory or
+is one shared admin password, not a full account or role system. Admin works on the
+server's own computer, in Docker, on a home network and on any `https://` address,
+with nothing to set up. Only plain `http://` over the internet is refused, because
+it would send the password in the clear.
+Admin actions that affect a player's local inventory or
 movement still rely on that player's client; this prototype is not cheat-proof.
 
 The server and static files must be restarted/redeployed to use new server code.

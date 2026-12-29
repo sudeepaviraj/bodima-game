@@ -2,7 +2,7 @@
 // One shared world per server process. This implementation is memory-only.
 const rules = require('./rules.js');
 const code = '0000000000000001';
-const world = {created:Date.now(),players:new Map(),signals:[],events:[],eventId:0,signalId:0,lights:247,shutter:true,yard:false,checkpoint:0,saved:0,saver:null,progress:new Map(),impacts:new Map(),seen:new Map(),collapsed:{},traffic:[],trafficAt:0,crowd:[],bikes:rules.bikes.map(([name,x,z,yaw],num)=>({num,x,z,yaw,driver:null,passenger:null,passengers:[],lights:false,fares:0,fuel:100,condition:100}))};
+const world = {created:Date.now(),players:new Map(),signals:[],events:[],eventId:0,signalId:0,lights:247,shutter:true,yard:false,checkpoint:0,saved:0,saver:null,progress:new Map(),impacts:new Map(),seen:new Map(),collapsed:{},traffic:[],trafficAt:0,crowd:[],bikes:rules.bikes.map(([name,x,z,yaw],num)=>({num,x,z,yaw,driver:null,passenger:null,passengers:[],lights:false,fares:0,fuel:100,condition:100,skin:0}))};
 const leader=()=>{
  const players=[...world.players].sort((a,b)=>a[0]-b[0]);
  return (players.find(([,p])=>p.pose.active!==false)||players[0])?.[0]??null
@@ -47,6 +47,11 @@ function event(slot,e,now){
  if(type==='fares'&&b&&b.driver===slot&&rules.kind(b.num)==='tuk'&&Number.isInteger(index)&&index>=0&&index+b.passengers.length<=3)b.fares=index;
  if(type==='horn'&&b&&b.driver===slot)world.events.push({id:++world.eventId,kind:'horn',slot,detail:b.num,sent:now});
  if(type==='headlights'&&b&&b.driver===slot)b.lights=!!index;
+ // Owners may repaint a supercar while it is parked or while they drive it.
+ if(type==='livery'&&b&&b.num>=rules.supers&&rules.paints[index]&&(b.driver===slot||b.driver===null)){
+  const keys=world.progress.get(world.players.get(slot)?.progressKey)?.bank?.owned;
+  if(Array.isArray(keys)&&keys.includes(b.num))b.skin=index
+ }
  if(type==='park'&&b&&Array.isArray(index)&&index.length===5&&index.every(Number.isFinite)){
   if(b.driver===slot){
    [b.x,b.z,b.yaw]=index;

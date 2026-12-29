@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const world = require('./world-server.cjs');
 const {createPersistence}=require('./world-persistence.cjs');
-const {createAdminAuth,ADMIN_PASSWORD}=require('./admin-auth.cjs');
+const {createAdminAuth,safeConnection,ADMIN_PASSWORD}=require('./admin-auth.cjs');
 const root = __dirname;
 const types = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.jpg':'image/jpeg','.wav':'audio/wav'};
 let persistence=null,redis=null;
@@ -12,10 +12,8 @@ const admin=createAdminAuth(ADMIN_PASSWORD);
 const server=http.createServer((req,res)=>{
   const url = new URL(req.url, 'http://localhost');
   if((url.pathname==='/api/admin/login'||url.pathname==='/api/admin/action'||url.pathname==='/api/admin/logout')&&req.method==='POST'){
-    const ip=req.socket.remoteAddress||'',loopback=ip==='127.0.0.1'||ip==='::1'||ip==='::ffff:127.0.0.1';
-    const local=loopback&&!req.headers['x-forwarded-for'];
-    const secure=req.socket.encrypted||(loopback&&process.env.ADMIN_TRUST_PROXY==='1'&&req.headers['x-forwarded-proto']==='https');
-    if(!local&&!secure){res.writeHead(403,{'Content-Type':'application/json'}).end(JSON.stringify({error:'Admin access requires HTTPS.'}));return}
+    const ip=req.socket.remoteAddress||'';
+    if(!safeConnection(req)){res.writeHead(403,{'Content-Type':'application/json'}).end(JSON.stringify({error:'Open the game with https:// to use admin over the internet.'}));return}
     let body='';req.on('data',chunk=>{body+=chunk;if(body.length>8192)req.destroy()});
     req.on('end',()=>{
       try{
@@ -48,7 +46,7 @@ const server=http.createServer((req,res)=>{
   if(name.slice(1).includes('/')||!['.html','.js','.css','.svg','.jpg','.bin','.wav'].includes(path.extname(file))||name.split('/').some(part=>part.startsWith('.'))){res.writeHead(404).end('Not found');return}
   fs.readFile(file,(err,data)=>{
     if(err){res.writeHead(404).end('Not found');return}
-    res.writeHead(200,{'Content-Type':types[path.extname(file)] || 'application/octet-stream','Cache-Control':/^\/(materials-\w+\.jpg|(vehicles|buildings)(-\w+\.jpg|\.bin))$/.test(name)?'public, max-age=604800':'no-store'});res.end(data)
+    res.writeHead(200,{'Content-Type':types[path.extname(file)] || 'application/octet-stream','Cache-Control':/^\/(materials-\w+\.jpg|(vehicles|supercars|buildings)(-\w+\.jpg|\.bin))$/.test(name)?'public, max-age=604800':'no-store'});res.end(data)
   });
 });
 async function start(){
