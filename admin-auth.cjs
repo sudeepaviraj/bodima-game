@@ -1,10 +1,13 @@
 'use strict';
 const crypto=require('node:crypto');
 
+// The fixed admin password. Server only: never move it into a file the browser loads.
+const ADMIN_PASSWORD='PROJECTMIA';
+
 function createAdminAuth(password,{now=Date.now,ttl=15*60*1000}={}){
  const sessions=new Map(),attempts=new Map();
  const digest=value=>crypto.createHash('sha256').update(value).digest();
- const expected=typeof password==='string'&&password.length>=12?digest(password):null;
+ const expected=typeof password==='string'&&password.length>=10?digest(password):null;
  function login(ip,supplied){
   if(!expected)return {ok:false,status:503,error:'Admin access is not configured.'};
   const time=now(),recent=(attempts.get(ip)||[]).filter(at=>time-at<60000);
@@ -25,4 +28,4 @@ function createAdminAuth(password,{now=Date.now,ttl=15*60*1000}={}){
  function revoke(token){if(typeof token==='string')sessions.delete(token)}
  return {login,valid,revoke}
 }
-module.exports={createAdminAuth};
+module.exports={createAdminAuth,ADMIN_PASSWORD};

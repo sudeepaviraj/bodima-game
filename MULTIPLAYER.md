@@ -100,9 +100,9 @@ only. Restart it between runs to reset the test world.
 
 ## Admin debugging
 
-Admin access is disabled unless the server is started with an `ADMIN_PASSWORD`
-of at least 12 characters. Set it in the server environment or secret manager;
-do not put it in a source file or send it to players. Once signed in to the game,
+The admin password is always `PROJECTMIA`, in capitals. It is set in
+`admin-auth.cjs`; an `ADMIN_PASSWORD` environment variable is no longer used.
+Anyone who can read this project can read it. Once signed in to the game,
 open the browser developer console and run:
 
 ```js

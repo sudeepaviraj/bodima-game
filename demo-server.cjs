@@ -4,11 +4,11 @@ const fs = require('fs');
 const path = require('path');
 const world = require('./world-server.cjs');
 const {createPersistence}=require('./world-persistence.cjs');
-const {createAdminAuth}=require('./admin-auth.cjs');
+const {createAdminAuth,ADMIN_PASSWORD}=require('./admin-auth.cjs');
 const root = __dirname;
 const types = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.jpg':'image/jpeg','.wav':'audio/wav'};
 let persistence=null,redis=null;
-const admin=createAdminAuth(process.env.ADMIN_PASSWORD);
+const admin=createAdminAuth(ADMIN_PASSWORD);
 const server=http.createServer((req,res)=>{
   const url = new URL(req.url, 'http://localhost');
   if((url.pathname==='/api/admin/login'||url.pathname==='/api/admin/action'||url.pathname==='/api/admin/logout')&&req.method==='POST'){

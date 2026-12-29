@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {createAdminAuth}=require('./admin-auth.cjs');
+const {createAdminAuth,ADMIN_PASSWORD}=require('./admin-auth.cjs');
 
 test('admin access requires configuration, validates passwords and expires sessions',()=>{
  let clock=1000;const now=()=>clock;
@@ -13,6 +13,13 @@ test('admin access requires configuration, validates passwords and expires sessi
  assert(login.ok);assert(auth.valid(login.token));assert.equal(auth.valid('fake'),false);
  auth.revoke(login.token);assert.equal(auth.valid(login.token),false);
  const next=auth.login('client','a-strong-test-password');clock+=100;assert.equal(auth.valid(next.token),false)
+});
+
+test('the fixed admin password signs in',()=>{
+ const auth=createAdminAuth(ADMIN_PASSWORD);
+ assert.equal(ADMIN_PASSWORD,'PROJECTMIA');
+ assert.equal(auth.login('client','projectmia').status,401);
+ assert(auth.login('client','PROJECTMIA').ok)
 });
 
 test('failed admin logins are rate-limited',()=>{
