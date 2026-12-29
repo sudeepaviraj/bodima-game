@@ -966,6 +966,17 @@ function run(model,lightData){
   if(network.playing){seatRequest=true;network.send('board',v.num,+guest);show('Taking seat…');return}
   sit(v,false)
  }
+ // Everyone on a vehicle is drawn where the vehicle is on this screen. Their own
+ // reports describe where they saw it, which is always a little behind.
+ function seatRiders(){
+  const me=ctrl.actor?.id;
+  for(const [id,q] of ctrl.peers){
+   q.track?.calm(ctrl.passenger&&land.bike.driver===id);
+   if(!q.riding||!q.passenger)continue;
+   const driver=land.fleet[q.vehicle]?.driver,d=driver===me?ctrl:ctrl.peers.get(driver);
+   if(d&&d!==q&&d.riding&&!d.passenger&&d.vehicle===q.vehicle){for(const k of ['x','z','yaw','altitude','bank','slope'])q[k]=d[k]}
+  }
+ }
  function progress(){
   return {x:p.x,z:p.z,alt,yaw,bank:bank.data,weapon:ctrl.weapon||0,wanted,custody,left:Math.max(0,lockUntil-Date.now()),lastDeath,rounds}
  }
@@ -1651,7 +1662,7 @@ function run(model,lightData){
   }
   if(ride&&ctrl.passenger){
    const driver=ctrl.peers.get(bike.driver);
-   if(driver){p.x=driver.x;p.z=driver.z;alt=driver.altitude;yaw=driver.yaw-PI;bike.lean=driver.bank;bike.spin=driver.spin}
+   if(driver){p.x=bike.x=driver.x;p.z=bike.z=driver.z;alt=driver.altitude;yaw=bike.yaw=driver.yaw-PI;bike.lean=driver.bank;bike.spin=driver.spin}
    $('kmh').textContent='P'
   }else if(ride){
    const approach=(x,target,rate)=>x+clamp(target-x,-rate,rate);
@@ -1744,6 +1755,7 @@ function run(model,lightData){
   p.y+=(alt+(crouch&&!ride?.91:1.54)+(!ride&&(a||b)?.014*sin(walk):0)-p.y)*min(1,15*dt);
   const slope=ride?land.tilt(p.x,p.z,yaw):0;
   Object.assign(ctrl,{x:p.x,z:p.z,yaw:yaw+PI,pitch:ride?0:pitch,walk:ride?0:min(1,Math.hypot(a,b)),step:walk,altitude:alt,slope,bank:ride?bike.lean:0});
+  seatRiders();
   for(let f of model.moving)f(t,lights,p,0);
   model.gate.update(dt,p);model.yard.update(dt,p);gateChanged();model.scene.updateMatrixWorld();
   let facing=yaw+(ride?orbit:0);
@@ -1763,7 +1775,7 @@ function run(model,lightData){
   }else{
    cam.position.copy(p);cam.rotation.set(ride?-.21-ridePitch-slope*.65:pitch,facing,0,'YXZ')
   }
-  render(now,changed||!!a||!!b||abs(bike.speed)>.01||now-lastMouse<170)
+  render(now,changed||!!a||!!b||abs(bike.speed)>.01||now-lastMouse<170||ctrl.passenger)
  }
  function advanceClock(){
   if(network.playing){show('Everyone shares the same clock.');return}
@@ -1790,7 +1802,7 @@ function run(model,lightData){
    if(!document.hidden&&panel.open&&ctrl.actor&&network.playing&&now-lastChart>160){
     lastChart=now;
     const next=max(t,network.clock());bank.tick((next-t)*2);t=next;
-    network.interpolate(.16);land.update(t,ctrl.actor,cam,minOfDay,day,ctrl);
+    network.interpolate(.16);seatRiders();land.update(t,ctrl.actor,cam,minOfDay,day,ctrl);
     if(mapMode&&!$('atlas').hidden)valleyMap($('chart').getContext('2d'),land,p,yaw,mapMode.near,false,ctrl.riding,mapMode.west)
    }
    requestAnimationFrame(frame);return

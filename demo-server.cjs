@@ -7,7 +7,9 @@ const world = require('./world-server.cjs');
 const {createLive} = require('./live.cjs');
 const {createPersistence}=require('./world-persistence.cjs');
 const {createAdminAuth,safeConnection,ADMIN_PASSWORD}=require('./admin-auth.cjs');
+const {createTurn}=require('./turn.cjs');
 const root = __dirname;
+const turn=createTurn({id:process.env.TURN_APP_ID||process.env.TURN_KEY_ID,token:process.env.TURN_API_TOKEN||process.env.TURN_KEY_API_TOKEN});
 const types = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.jpg':'image/jpeg','.wav':'audio/wav'};
 let persistence=null,redis=null;
 const storage=()=>persistence?(redis?.isReady?'redis':'offline'):'memory';
@@ -32,6 +34,18 @@ const server=http.createServer((req,res)=>{
         const result=world.adminAction(input);persistence?.schedule();
         res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(result))
       }catch(err){res.writeHead(err.status||400,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({error:err.message}))}
+    });return
+  }
+  // Relay sign-ins, for players who have joined.
+  if(url.pathname==='/api/ice'&&req.method==='POST'){
+    let body='';req.on('data',chunk=>{body+=chunk;if(body.length>2048)req.destroy()});
+    req.on('end',async()=>{
+      const send=(code,value)=>res.writeHead(code,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(value));
+      try{
+        const {slot,token}=JSON.parse(body),player=world.world.players.get(slot);
+        if(!player||typeof token!=='string'||player.token!==token)return send(403,{error:'Join the game first.'});
+        send(200,{iceServers:await turn.servers()})
+      }catch{send(400,{error:'Bad request.'})}
     });return
   }
   if(url.pathname==='/api/room'&&req.method==='POST'){
@@ -71,7 +85,7 @@ async function start(){
   await redis.connect();persistence=createPersistence(redis,world,process.env.WORLD_REDIS_KEY||undefined);
   await persistence.load();console.log('Redis world persistence enabled')
  }else console.log('Using temporary in-memory world state');
- server.listen(Number(process.env.PORT)||4173,process.env.HOST||'127.0.0.1',()=>console.log('Shared world server listening'))
+ server.listen(Number(process.env.PORT)||4173,process.env.HOST||'127.0.0.1',()=>{console.log('Shared world server listening');turn.enabled?turn.servers():console.log('No relay set: players connect directly or through this server')})
 }
 let stopping=false;
 async function shutdown(){

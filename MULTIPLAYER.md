@@ -39,6 +39,56 @@ Snapshots are written after changes with a short delay, so a sudden failure can
 lose recent updates. The current traffic simulation is led by a connected client,
 which can pause or temporarily lose authority during a connection interruption.
 
+## Live connection
+
+Players keep one WebSocket open at `/api/live` and are sent only what changed:
+other players about 20 times a second, cars and people nearby 5 to 10 times, and
+the rest of the map about once a second. `live.cjs` is the server side, `live.js`
+the browser side, and `motion.js` plays movement back evenly, a moment late. The
+players panel (`R`) shows **(live)** next to the delay when it is in use.
+
+If a network or proxy blocks it, the game uses plain requests to `/api/room` and
+keeps trying in the background. Nginx blocks it until you add this:
+
+```
+location /api/live {
+  proxy_pass http://127.0.0.1:4173;
+  proxy_http_version 1.1;
+  proxy_set_header Upgrade $http_upgrade;
+  proxy_set_header Connection "upgrade";
+  proxy_read_timeout 60s;
+}
+```
+
+Caddy and Cloudflare pass it through without extra settings.
+
+## Relay (Cloudflare TURN)
+
+Players connect straight to each other when they can. Networks that block this
+use the relay instead, and the server is the last resort. To turn the relay on,
+copy `.env.example` to `.env`, fill in the two values from Cloudflare (Realtime,
+then TURN Server, then your app) and start the game again:
+
+```
+TURN_APP_ID=...
+TURN_API_TOKEN=...
+```
+
+```
+docker compose up --build -d
+docker compose logs game
+```
+
+The log says `Relay ready: Cloudflare TURN`, or explains what is wrong. The API
+token stays on the server (`turn.cjs`): players who have joined receive a sign-in
+that expires within 12 hours. Never put the token in a file that Git tracks; `.env`
+is ignored by Git and left out of the image. The players panel (`R`) shows how many
+friends are direct, via relay and via server.
+
+Everyone on a vehicle is drawn in its seat on every screen, whatever their own
+connection is doing, and a pillion rider's view is played back about half a second
+late so that it stays steady.
+
 ## Driving and work
 
 Press **I** and open **Work & vehicles** to locate a free three-wheeler, find an available

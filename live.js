@@ -36,7 +36,7 @@ function liveLink({connection,news,gone,down}){
   socket.onmessage=e=>{
    heard=performance.now();let m;try{m=JSON.parse(e.data)}catch{return}
    if(m.gone){stop(true);return gone()}
-   if(m.pong!==undefined){const took=heard-m.pong;rtt=rtt?rtt+(took-rtt)*(took<rtt?.4:.15):took;return}
+   if(m.pong!==undefined){const took=Math.max(1,heard-m.pong);rtt=rtt?rtt+(took-rtt)*(took<rtt?.4:.15):took;return}
    merge(m);const first=!ready;
    if(first){ready=true;clearTimeout(opening);beat=setInterval(ping,2000)}
    news(mirror,first)

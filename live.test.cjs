@@ -81,3 +81,17 @@ test('movement stays smooth when updates arrive late, uneven or not at all',()=>
  assert(s.at(2060).x<.35);const j=motionTrack();for(let t=0;t<=500;t+=50)j.push(t,{x:t<300?0:500,z:0},t);
  for(let t=200;t<700;t+=10){const x=j.at(t).x;assert(x===0||x===500,'no sliding across the map '+x)}
 });
+
+test('a pillion rider gets a steadier ride than anyone else over a poor network',()=>{
+ // A bike weaving at 72 km/h; updates lost, uneven, and twice missing for 300 ms.
+ const path=t=>{const s=t/1000;return {x:20*s,z:4*Math.sin(s*.9),yaw:Math.atan2(20,3.6*Math.cos(s*.9))}},run=calm=>{
+  let seed=11;const rnd=()=>(seed=seed*16807%2147483647)/2147483647,post=[],track=motionTrack();track.calm(calm);
+  for(let t=0;t<14000;t+=50){if(rnd()<.08||t>6000&&t<6300||t>9000&&t<9300)continue;const last=post.at(-1);post.push({ts:t,at:Math.max(last?.at||0,t+130+rnd()*rnd()*140),q:path(t)})}
+  let last=null,speed=null,shake=0,n=0,worst=0;
+  for(let now=0;now<14000;now+=16){while(post.length&&post[0].at<=now){const p=post.shift();track.push(p.ts,p.q,now)}
+   const m=track.at(now);if(now>4000&&last){const v=Math.hypot(m.x-last.x,m.z-last.z)/.016;if(speed!==null){shake+=Math.abs(v-speed);n++}worst=Math.max(worst,Math.abs(v-20));speed=v}if(m)last={x:m.x,z:m.z}}
+  return {shake:shake/n,worst}
+ };
+ const other=run(false),rider=run(true);
+ assert(rider.shake<other.shake*.75,'shake '+rider.shake.toFixed(2)+' against '+other.shake.toFixed(2));assert(rider.worst<8,'worst '+rider.worst.toFixed(1)+' m/s off');assert(rider.shake<.5,'shake '+rider.shake.toFixed(2))
+});

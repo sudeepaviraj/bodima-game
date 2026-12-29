@@ -4,9 +4,26 @@ function directRoom({peers,request,connection,pose,pid,$,show}){
  const links=new Map();
  let mic,after=0,alive=true,warning='',sequence=0;
  const close=id=>{const l=links.get(id);if(!l)return;links.delete(id);l.pc.close();l.audio.pause();l.audio.srcObject=null};
+ // Ways through strict networks, handed out by the server once I have joined.
+ let ice=[{urls:'stun:stun.l.google.com:19302'}],relayed=false,asked=-Infinity,asking=null;
+ function relays(){
+  if(performance.now()-asked<3*3600e3)return asking;
+  asked=performance.now();const {slot,token}=connection('ice');
+  return asking=fetch('/api/ice',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({slot,token}),cache:'no-store',signal:AbortSignal.timeout?.(5000)})
+   .then(r=>r.ok?r.json():null).then(d=>{if(Array.isArray(d?.iceServers)&&d.iceServers.length){ice=d.iceServers;relayed=true}else asked=performance.now()-3*3600e3+120e3})
+   .catch(()=>{asked=performance.now()-3*3600e3+60e3}).finally(()=>asking=null)
+ }
+ // Is this link straight, or through the relay?
+ async function route(l){
+  try{
+   const stats=await l.pc.getStats();let pair=null;stats.forEach(s=>{if(s.type==='transport'&&s.selectedCandidatePairId)pair=stats.get(s.selectedCandidatePairId)});
+   if(!pair)stats.forEach(s=>{if(s.type==='candidate-pair'&&s.nominated&&s.state==='succeeded')pair=s});
+   l.relay=!!pair&&[pair.localCandidateId,pair.remoteCandidateId].some(id=>stats.get(id)?.candidateType==='relay')
+  }catch{}
+ }
  function open(id,remote){
-  const pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]}),audio=new Audio();
-  const l={pc,audio,start:performance.now(),remote};links.set(id,l);
+  const pc=new RTCPeerConnection({iceServers:ice}),audio=new Audio();
+  const l={pc,audio,start:performance.now(),remote,relay:false};links.set(id,l);
   pc.ontrack=e=>{audio.srcObject=new MediaStream([e.track]);audio.play().catch(()=>{})};
   // Don't hold local candidates hostage while a STUN server is unreachable.
   let sent=false;
@@ -15,9 +32,10 @@ function directRoom({peers,request,connection,pose,pid,$,show}){
    sent=true;
    request({...connection('signal'),to:id,msg:JSON.stringify({sdp:pc.localDescription.toJSON(),from:pid,to:l.remote})}).catch(()=>{warning='Signalling unavailable';close(id)})
   }
-  pc.onicecandidate=e=>{if(!e.candidate)offer()};
-  pc.onicegatheringstatechange=()=>{if(pc.iceGatheringState==='gathering')setTimeout(offer,1400)};
-  pc.onconnectionstatechange=()=>{if(pc.connectionState==='connected')warning=''};
+  // With a relay, wait for its address: it is the one that always works.
+  pc.onicecandidate=e=>{if(!e.candidate)offer();else if(relayed&&/ typ relay /.test(e.candidate.candidate))setTimeout(offer,150)};
+  pc.onicegatheringstatechange=()=>{if(pc.iceGatheringState==='gathering')setTimeout(offer,relayed?4000:1400)};
+  pc.onconnectionstatechange=()=>{if(pc.connectionState==='connected'){warning='';route(l)}};
   function setup(ch){
    l.ch=ch;
    ch.onmessage=e=>{
@@ -51,6 +69,7 @@ function directRoom({peers,request,connection,pose,pid,$,show}){
  },42);
  async function update(data){
   if(!window.RTCPeerConnection||!alive)return;
+  if(peers.size){const wait=relays();if(wait)await wait;if(!alive)return}
   const me=connection().slot;
   for(const [id,l] of links)if(!peers.has(id)||l.remote!==peers.get(id).pid||l.pc.connectionState==='failed'||(l.ch?.readyState!=='open'&&performance.now()-l.start>32000))close(id);
   for(const [id,q] of peers)if(me<id&&q.pid&&!links.has(id))open(id,q.pid);
@@ -81,8 +100,8 @@ function directRoom({peers,request,connection,pose,pid,$,show}){
    if(!peers.size)return 'Waiting for friends';
    if(!window.RTCPeerConnection)return 'Server only';
    if(warning)return 'Server fallback · '+warning;
-   const active=[...links.values()].filter(l=>l.ch?.readyState==='open').length;
-   return active+' direct · '+(peers.size-active)+' via server'
+   const open=[...links.values()].filter(l=>l.ch?.readyState==='open'),relay=open.filter(l=>l.relay).length;
+   return (open.length-relay)+' direct · '+(relay?relay+' via relay · ':'')+(peers.size-open.length)+' via server'
   },update,get after(){return after},count:()=>[...links.values()].filter(l=>l.ch?.readyState==='open').length,
   end(){alive=false;clearInterval(interval);mic?.stop();for(const id of links.keys())close(id)}}
 }

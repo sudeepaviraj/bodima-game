@@ -3,5 +3,9 @@ services:
     build: .
     ports:
       - "127.0.0.1:4173:4173"
+    # Optional Cloudflare TURN relay. Put the values in a .env file next to this one.
+    environment:
+      TURN_APP_ID: ${TURN_APP_ID:-}
+      TURN_API_TOKEN: ${TURN_API_TOKEN:-}
     init: true
     restart: unless-stopped

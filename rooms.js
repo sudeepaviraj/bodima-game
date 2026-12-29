@@ -1,6 +1,8 @@
 "use strict";
 // Room membership is independent of the render loop, including when a menu is open.
 function valleyRooms({$,life,ctrl,choose,page,openPanel,show,takeOver,spawn,pose,snapshot,receive,progress,trafficSnapshot,crowdSnapshot}){
+ // Everything about another player that switches rather than moves.
+ const STATE=['outside','pursuit','policeFoot','crashed','riding','passenger','seat','outfit','vehicle','weapon','finish','snack','action','since','cat'];
  const peers=ctrl.peers=new Map(),actors=life.actors;
  const newId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
  let playerId;
@@ -128,7 +130,7 @@ function valleyRooms({$,life,ctrl,choose,page,openPanel,show,takeOver,spawn,pose
    }else if(s.seen!==prev.seen){
     prev.pid=q.pid;prev.seen=s.seen;
     // A direct link may already have shown something newer.
-    if(q.ts<=prev.sample.ts&&stamp-prev.fast<1500){for(const k of ['vehicle','passenger','seat','outfit','action','pursuit','policeFoot','crashed','riding','outside','cat','since','snack','weapon','finish'])prev.sample[k]=q[k];continue}
+    if(q.ts<=prev.sample.ts&&stamp-prev.fast<1500){for(const k of STATE)prev.sample[k]=q[k];continue}
     if(!Number.isFinite(prev.sample.ts)||q.ts<prev.sample.ts-3000)prev.track=motionTrack();
     if(prev.track.push(q.ts,q,stamp)){prev.sample={...q,received:s.seen};prev.at=stamp;continue}
     const age=Math.max(.04,(s.seen-prev.sample.received)/1000||.1),prevQ=prev.sample;
@@ -155,12 +157,9 @@ function valleyRooms({$,life,ctrl,choose,page,openPanel,show,takeOver,spawn,pose
   for(const c of peers.values()){
    const q=c.sample,m=c.track?.at(now);
    if(m){
-    // Ease out the small corrections that remain; cut straight to a new place.
-    const f=Math.hypot(m.x-c.x,m.z-c.z)>6?1:1-Math.exp(-dt*34);
-    c.yaw+=Math.atan2(Math.sin(m.yaw-c.yaw),Math.cos(m.yaw-c.yaw))*f;
-    for(const key of ['x','z','altitude','jump','pitch','bank','slope','walk','spin'])c[key]+=(m[key]-c[key])*f;
-    c.step=m.step;if(m.late>900)c.walk=0;
-    for(const key of ['outside','pursuit','policeFoot','crashed','riding','passenger','seat','outfit','vehicle','weapon','finish','snack','action','since','cat'])c[key]=q[key];
+    for(const key of ['x','z','yaw','altitude','jump','pitch','bank','slope','walk','step','spin'])c[key]=m[key];
+    if(m.late>900)c.walk=0;
+    for(const key of STATE)c[key]=q[key];
     continue
    }
    c.yaw+=Math.atan2(Math.sin(q.yaw-c.yaw),Math.cos(q.yaw-c.yaw))*u;
@@ -168,7 +167,7 @@ function valleyRooms({$,life,ctrl,choose,page,openPanel,show,takeOver,spawn,pose
     const v=key==='x'?q.vx:key==='z'?q.vz:0;
     c[key]+=(q[key]+(v&&(!c.fast||now-c.fast>=390)?v*Math.min(.13,(now-c.at)/1000):0)-c[key])*u
    }
-   for(const key of ['outside','pursuit','policeFoot','crashed','riding','passenger','seat','outfit','vehicle','weapon','finish','snack','action','since','cat'])c[key]=q[key];
+   for(const key of STATE)c[key]=q[key];
    c.step=q.step+Math.min(410,now-c.at)*.009*c.walk;
    if(now-c.at>1300)c.walk=0
   }

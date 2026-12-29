@@ -20,7 +20,7 @@ const server = http.createServer((req,res) => {
   if (!local.check(req.socket.remoteAddress) || req.headers.host !== host + ':' + port) return fail(403);
   if (req.headers.origin && req.headers.origin !== origin) return fail(403);
   const name = req.url.split('?')[0];
-  const room = name === '/api/room' && req.method === 'POST';
+  const room = (name === '/api/room' || name === '/api/ice') && req.method === 'POST';
   const asset = ['GET','HEAD'].includes(req.method) &&
     (name === '/' || name === '/index.html' || /^\/(?:[\w-]+\.)+(?:js|css|svg|jpg|bin|wav)$/.test(name));
   if (!room && !asset) return fail(404);

@@ -61,5 +61,7 @@ test('skins reach other players through the shared world',()=>{
  handle({op:'sync',slot:3,token:'a',pose:{x:0,z:0,weapon:2,finish:6}});
  const seen=handle({op:'sync',slot:4,token:'b',pose:{x:0,z:0}}).players.find(p=>p.slot===3).pose;
  assert.equal(seen.weapon,2);assert.equal(seen.finish,6);
- assert(require('node:fs').readFileSync(__dirname+'/rooms.js','utf8').match(/'weapon','finish'/g).length===2)
+ // Every way a pose can arrive copies the same list, and the list has the weapon and its skin.
+ const code=require('node:fs').readFileSync(__dirname+'/rooms.js','utf8');
+ assert.match(code,/const STATE=\[[^\]]*'weapon','finish'/);assert.equal(code.match(/of STATE\)/g).length,3)
 });
