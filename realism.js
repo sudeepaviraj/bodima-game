@@ -58,6 +58,7 @@ function valleyRealism(T,renderer,world,view,land){
  // Three long ceiling strips light the supercar showroom, dimly by day.
  const SHOWROOM=`
    bool inShowroom(vec3 p){return p.x>26.8&&p.x<45.6&&p.z>-32.8&&p.z<-19.4&&p.y<3.56;}
+   bool inWorkshop(vec3 p){return p.x>26.55&&p.x<36.45&&p.z>5.95&&p.z<13.45&&p.y<3.2;}
    vec3 stripAt(int i,vec3 p){return vec3(i==0?29.4:i==1?36.2:43.,3.42,clamp(p.z,-32.2,-21.8));}`;
  const shineCode=`
   // Reflection strength for a rough dielectric or metal (Karis approximation).
@@ -350,6 +351,14 @@ ${shineCode}${SHOWROOM}
    vec3 L=stripAt(i,point)-point;float d2=dot(L,L);L=normalize(L);float power=(.3+eveningLamps*1.15)/(1.+d2*.16);
    c+=vec3(1.,.9,.74)*power*(matte*(.25+max(dot(n,L),0.))*ao+min(gloss(n,sight,L,f0,max(rough,.16)),vec3(3.)));
   }
+  if(inWorkshop(point)){
+   // Two tube lights, on all day, in a room with little daylight.
+   c*=.55;for(int i=0;i<2;i++){
+    vec3 L=vec3(i==0?29.6:33.4,3.,clamp(point.z,8.5,10.9))-point;float d2=dot(L,L);L=normalize(L);
+    c+=vec3(1.,.91,.76)*1.75/(1.+d2*.2)*(matte*(.3+max(dot(n,L),0.))*ao+min(gloss(n,sight,L,f0,max(rough,.16)),vec3(3.)));
+   }
+   {vec3 L=vec3(clamp(point.x,30.2,32.8),1.93,clamp(point.z,9.3,10.3))-point;float d2=dot(L,L);if(L.y>0.)c+=vec3(1.,.62,.9)*.55/(1.+d2*1.3)*matte*max(normalize(L).y,0.)*ao;}
+  }
   if(reach<65.)for(int i=0;i<3;i++){
    vec4 lamp=headlamps[i];vec3 delta=point-lamp.xyz;
    vec2 dir=vec2(-sin(lamp.w),-cos(lamp.w));
@@ -624,7 +633,12 @@ ${shineCode}${SHOWROOM}
      c+=vec3(1.,.58,.24)*eveningLamps*5.5/(1.+d2*.55)*(matte*max(dot(n,L),0.)+min(gloss(n,sight,L,f0,max(rough,.14)),vec3(4.)));
     }
     if(inside)for(int i=0;i<4;i++){vec3 L=roomLamps[i].xyz-point;float d2=dot(L,L);L=normalize(L);c+=vec3(1.,.72,.42)*roomLamps[i].w/(1.+d2*.35)*(matte*(.35+max(dot(n,L),0.))+min(gloss(n,sight,L,f0,max(rough,.14)),vec3(3.)));}
-    ${still?'':`if(inShowroom(point))for(int i=0;i<3;i++){
+    ${still?'':`if(inWorkshop(point)){c*=.55;for(int i=0;i<2;i++){
+     vec3 L=vec3(i==0?29.6:33.4,3.,clamp(point.z,8.5,10.9))-point;float d2=dot(L,L);L=normalize(L);
+     c+=vec3(1.,.91,.76)*1.7/(1.+d2*.2)*(matte*(.3+max(dot(n,L),0.))+min(gloss(n,sight,L,f0,max(rough,.14)),vec3(4.)));
+    }
+     {vec3 L=vec3(clamp(point.x,30.2,32.8),1.93,clamp(point.z,9.3,10.3))-point;float d2=dot(L,L);if(L.y>0.)c+=vec3(1.,.72,.92)*1.15/(1.+d2*1.1)*matte*(.35+max(dot(n,normalize(L)),0.));}}
+    if(inShowroom(point))for(int i=0;i<3;i++){
      vec3 L=stripAt(i,point)-point;float d2=dot(L,L);L=normalize(L);float power=(.35+eveningLamps*1.5)/(1.+d2*.16);
      c+=vec3(1.,.9,.74)*power*(matte*(.2+max(dot(n,L),0.))+min(gloss(n,sight,L,f0,max(rough,.12)),vec3(5.)));
      // The strip itself, mirrored in the lacquer.
@@ -633,6 +647,7 @@ ${shineCode}${SHOWROOM}
     }`}
     int lamp=int(vMake.w+.5);float on=max(vLit,0.);
     if(lamp==1)c+=vec3(1.,.91,.72)*on*5.*smoothstep(.02,.4,max(base.r,base.g));
+    if(lamp==6)c+=base*2.2;
     if(lamp==2)c+=vec3(base.r,base.g*.35,base.b*.2)*on*3.;
     ${still?`if(window>.05&&eveningLamps>.05){vec2 cell=floor(vec2(room.x/2.4,room.y/3.));float home=speck(vec3(cell,floor(dot(plane.xz,vec2(3.,7.))+.5)+floor(point.x/40.)));c+=mix(vec3(1.,.66,.3),vec3(.85,.9,1.),step(.86,home))*step(.58,home)*window*eveningLamps*(.35+.5*fract(home*13.));}`:''}
     if(lamp==3)c+=vec3(1.,.83,.55)*eveningLamps*1.6;
@@ -645,7 +660,9 @@ ${shineCode}${SHOWROOM}
   await loadModels('vehicles',true);
   garage.rides=land.list.filter(q=>q.look&&garage.kinds.has(q.look)&&q.swap!==2);garage.ready=true
   await loadModels('supercars',true,true);
-  garage.rides=land.list.filter(q=>q.look&&garage.kinds.has(q.look)&&q.swap!==2);garage.supers=true
+  garage.rides=land.list.filter(q=>q.look&&garage.kinds.has(q.look)&&q.swap!==2);garage.supers=true;
+  await loadModels('props',true,true);
+  garage.rides=land.list.filter(q=>q.look&&garage.kinds.has(q.look)&&q.swap!==2);garage.props=true
  }
  async function loadBuildings(){
   await loadModels('buildings',false);
@@ -694,8 +711,8 @@ ${shineCode}${SHOWROOM}
    if(q.omit||q.skip)continue;
    const kind=garage.kinds.get(q.look),e=q.matrix.elements,d=hypot(e[12]-eye.x,e[13]-eye.y,e[14]-eye.z);
    if(!kind||d>REACH)continue;
-   const l=kind.lods[d<(q.look==='bike'?13:q.look==='bus'||q.livery!==undefined?20:27)?0:1];if(l.count>=ROOM)continue;
-   const i=l.count++;for(const m of l.parts)m.setMatrixAt(i,q.matrix);
+   const l=kind.lods[d<(q.look==='bike'?13:q.look==='bus'||q.livery!==undefined?20:q.prop&&q.look!=='tow'?9:27)?0:1];if(l.count>=ROOM)continue;
+   const i=l.count++,seat=q.size?placed.copy(q.matrix).scale(scaled.setScalar(q.size)):q.matrix;for(const m of l.parts)m.setMatrixAt(i,seat);
    const c=lacquer(q.tint??0xffffff);l.paint.setXYZW(i,c[0],c[1],c[2],(q.spin||0)%(PI*2));l.lit.setX(i,(q.lit===undefined?evening:q.lit?1:0)+(q.livery===undefined?0:4*(q.livery+1)))
   }
   for(const kind of garage.kinds.values())for(const l of kind.lods){
@@ -703,7 +720,7 @@ ${shineCode}${SHOWROOM}
    l.paint.needsUpdate=l.lit.needsUpdate=true
   }
  }
- const placed=new T.Matrix4();
+ const placed=new T.Matrix4(),scaled=new V();
  // Sheets are cut into texture layers a few at a time to keep frames smooth.
  async function loadPhotos(){
   const [colour,surface,leaves]=await Promise.all(['materials-color','materials-surface','materials-plants'].map(picture));
@@ -913,7 +930,7 @@ ${shineCode}${SHOWROOM}
    }
    mow(eye);parade(eye)
   },
-  get rides(){return garage.ready},get supers(){return !!garage.supers},get built(){return garage.built},
+  get rides(){return garage.ready},get supers(){return !!garage.supers},get props(){return !!garage.props},get built(){return garage.built},
   hide(){for(const m of garage.meshes)m.visible=false;for(const p of plants){p.far.visible=false;if(p.near)p.near.visible=false}for(const c of cells.values())if(c.mesh)c.mesh.visible=false},
   // Performance mode should not even walk over the detailed plants.
   attach(on){

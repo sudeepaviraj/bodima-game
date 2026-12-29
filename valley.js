@@ -788,6 +788,7 @@ function valley(T){
  const vault=(typeof module!=='undefined'?require('./armoury.js'):valleyArmoury)({T,MAT,rules,list,make,tile,box,rod,ball,face,roof,label,block,blocks,as,aside,bulb:(...a)=>{const old=q;extras.data.lamps.push(a.slice(0,3));make(false,false,60);q.glow=true;ball(0xffedac,...a,a[3]*1.24,a[3],10,6,0);q=old},person:extras.person,crowd:extras.data.crowd});
  const showroom=(typeof module!=='undefined'?require('./supercars.js'):valleySupercars)({T,MAT,rules,list,make,tile,box,rod,ball,face,label,block,as,aside,tint,surface,leaves:greenery.leaves,bulb:(...a)=>{const old=q;extras.data.lamps.push(a.slice(0,3));make(false,false,60);q.glow=true;ball(0xffedac,...a,a[3]*1.24,a[3],10,6,0);q=old},person:extras.person,crowd:extras.data.crowd});
  extras.data.cars.push(...showroom.cars);
+ const premises=(typeof module!=='undefined'?require('./premises.js'):valleyPremises)({T,MAT,rules,make,box,rod,ball,face,label,block,blocks,as,aside,tile,tint,surface,net:extras.data.roadNet});
  const settle=new M().makeTranslation(0,-.075,.02);
  const held=Array.from({length:9},()=>[0,1,2].map(i=>{if(i<2)return vault.carried(i);const obj=make(true);snack(0,0,0);obj.omit=true;return obj}));
  const dealer=rules.dealer;
@@ -838,20 +839,23 @@ function valley(T){
   }
   for(let f of animations)f(t);
   sky.matrix.makeTranslation(...camera.position.toArray());
+  premises.carry(fleet,t);premises.update(t,control,(this.epoch||0)+t*1000);
   for(const v of fleet){
    const driver=v.driver!=null&&control.peers?.get(v.driver);
    const follow=driver?.riding&&driver.vehicle===v.num;
    let {x,z,yaw,spin,lean}=v;
    if(follow){x=driver.x;z=driver.z;yaw=driver.yaw-PI;lean=driver.bank;spin=driver.spin}
-   const [shell,w1,w2,shadow]=vehicles[v.num],angle=tilt(x,z,yaw),y=surfaceAt(x,z);
+   // On the tow truck a vehicle rides at the height of the bed.
+   const up=v.riding;if(up)({x,z,yaw}=up);
+   const [shell,w1,w2,shadow]=vehicles[v.num],angle=up?0:tilt(x,z,yaw),y=up?up.y:surfaceAt(x,z);
    const lamp=vehicleLights[v.num];lamp.omit=!v.lights;lamp.matrix.makeRotationY(yaw+PI).setPosition(x,y,z);
    v.renderX=x;v.renderZ=z;v.renderYaw=yaw;
    if(v.kind!=='bike'){
     shell.omit=w1.omit=w2.omit=shadow.omit=true;
     (v.kind==='car'?extras.data.cars[v.num-16]:extras.data.threeWheelers[v.num-8]).body.lit=v.lights;
-    if(v.kind==='car'){extras.data.cars[v.num-16].skin?.(v.preview??v.skin??0);extras.data.cars[v.num-16](true,x,z,yaw+PI)}
+    if(v.kind==='car'){extras.data.cars[v.num-16].skin?.(v.preview??v.skin??0);extras.data.cars[v.num-16](true,x,z,yaw+PI);if(up)extras.data.cars[v.num-16].body.matrix.elements[13]=y}
     else{
-     extras.data.threeWheelers[v.num-8](true,x,z,yaw+PI);
+     extras.data.threeWheelers[v.num-8](true,x,z,yaw+PI);if(up)extras.data.threeWheelers[v.num-8].body.matrix.elements[13]=y;
      extras.data.fares[v.num-8].forEach((q,j)=>{
       q.omit=j< v.passengers.length||j>=v.passengers.length+v.fares;
       if(!q.omit)q.matrix.makeRotationY(yaw+PI).multiply(new M().makeRotationX(angle)).setPosition(x,y,z)
@@ -1030,12 +1034,12 @@ function valley(T){
  // Keep loose grass off roads, buildings, paving and the water's edge.
  const plazas=[[5,338,36],[0,-342,38],[352,-12,37],[-345,-12,37]];
  function turf(x,z){
-  if(x>2325||max(abs(x)*(x<0?1:0),abs(z))>414||roofed(x,z)||vault.inside(x,z)||showroom.inside(x,z)||abs(x)<3.4&&z>-8.6&&z<21.6||plan.reserve(x,z)||bay.bay(x,z)||river(x,z)<13||road(x,z,.62)||plazas.some(a=>hypot(x-a[0],z-a[1])<a[2]))return null;
+  if(x>2325||max(abs(x)*(x<0?1:0),abs(z))>414||roofed(x,z)||vault.inside(x,z)||showroom.inside(x,z)||premises.inside(x,z)||abs(x)<3.4&&z>-8.6&&z<21.6||plan.reserve(x,z)||bay.bay(x,z)||river(x,z)<13||road(x,z,.62)||plazas.some(a=>hypot(x-a[0],z-a[1])<a[2]))return null;
   const y=floorY(x,z),c=gColor(x,z,y);
   if((c>>8&255)-(c>>16)<6||collisionGrid.get(floor(x/collisionCell)+','+floor(z/collisionCell))?.blocks.some(b=>x>b[0]-.12&&x<b[2]+.12&&z>b[1]-.12&&z<b[3]+.12))return null;
   return y
  }
- return {vault,showroom,greenery,turf,remoteModels,dogs,dealer,fleet,plan,outsideBounds,bay,list,sky,bike,can,tilt,update,surfaceAt,road,district,east,west,stores,routes,land,destructibleBuildings,...extras.data}
+ return {vault,showroom,premises,greenery,turf,remoteModels,dogs,dealer,fleet,plan,outsideBounds,bay,list,sky,bike,can,tilt,update,surfaceAt,road,district,east,west,stores,routes,land,destructibleBuildings,...extras.data}
 }
 if(typeof module!=='undefined')module.exports=valley;
 
@@ -1132,7 +1136,7 @@ function valleyMap(g,land,p,yaw,near,mini,riding,west=false){
  for(const q of land.checks||[])poi(q.x,q.z,'P','#142e66');
  for(const [x,z] of valleyRules.pumps)poi(x,z,'F','#147467');
  for(const s of valleyRules.stops)poi(s.x,s.z,'T','#b4690c');
- poi(land.dealer.x,land.dealer.z,'V','#4a316a');poi(36.2,-27,'S','#8a1c22');
+ poi(land.dealer.x,land.dealer.z,'V','#4a316a');poi(36.2,-27,'S','#8a1c22');poi(...valleyRules.workshop.door,'W','#7a5a12');poi(2453,-99,'Y','#142e66');
  if(near&&!mini){label('Valley Motors',X(30),Z(-2),15);label('Valley Supercars',X(36),Z(-34),15)}
  const goal=land.trip||land.destination;
  if(goal){

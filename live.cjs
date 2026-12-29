@@ -47,7 +47,7 @@ function diff(from={},to={}){
 const round=(v,k=1000)=>Math.round((v||0)*k)/k;
 const SHARED=['code','created','trafficLeader','lights','shutter','yard','checkpoint','saver','saved','collapsed'];
 
-function createLive({world,handle,leader,prune},{changed=()=>{},storage=()=>'memory',spacing=33}={}){
+function createLive({world,handle,leader,prune,crews},{changed=()=>{},storage=()=>'memory',spacing=33}={}){
  const conns=new Set();let timer=null,last=0,beat=null;
  function schedule(){
   if(timer||!conns.size)return;
@@ -77,11 +77,12 @@ function createLive({world,handle,leader,prune},{changed=()=>{},storage=()=>'mem
   if(rows.length)m.players=rows;
   const set={};
   for(const k of SHARED){const v=k==='trafficLeader'?leader():k==='code'?c.code:world[k],text=JSON.stringify(v)??'null';if(c.shared[k]!==text){c.shared[k]=text;set[k]=v??null}}
+  const crew=JSON.stringify(crews.view(c.slot));if(crew!==c.shared.crew){c.shared.crew=crew;set.crew=JSON.parse(crew)}
   const kept=storage();if(c.shared.storage!==kept)set.storage=c.shared.storage=kept;
   if(Object.keys(set).length)m.set=set;
   // Seats, lights and skins at once; the drift of a moving car twice a second.
   const settle=now-c.bikesAt>=500,bikes=[];if(settle)c.bikesAt=now;
-  world.bikes.forEach((b,i)=>{const hot=[b.driver,b.passengers,b.lights,b.fares,b.skin].join('|');if(hot===c.hot[i]&&!settle)return;const text=JSON.stringify(b);if(text!==c.bikes[i]){c.bikes[i]=text;c.hot[i]=hot;bikes.push(b)}});
+  world.bikes.forEach((b,i)=>{const hot=[b.driver,b.passengers,b.lights,b.fares,b.skin,b.towed?.at].join('|');if(hot===c.hot[i]&&!settle)return;const text=JSON.stringify(b);if(text!==c.bikes[i]){c.bikes[i]=text;c.hot[i]=hot;bikes.push(b)}});
   if(bikes.length)m.bikes=bikes;
   const impacts=[...world.impacts.values()],hits=JSON.stringify(impacts);if(hits!==c.impacts){c.impacts=hits;m.impacts=impacts}
   const events=world.events.filter(e=>e.id>c.cursor);if(events.length){m.events=events;c.cursor=events.at(-1).id}

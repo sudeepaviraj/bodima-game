@@ -31,7 +31,8 @@ test('sign-ins are shared, renewed in time, and survive an outage',async()=>{
 
 test('missing or wrong settings are explained and never stop the game',async()=>{
  for(const bad of [{id:'',token:''},{id:'../../evil?x=',token},{id,token:''}]){const {turn,calls}=make(ok,bad);assert.equal(turn.enabled,false);assert.equal(await turn.servers(),null);assert.equal(calls.length,0)}
- const {turn,lines}=make(()=>({ok:false,status:401}));assert.equal(await turn.servers(),null);assert.match(lines[0],/refused the TURN app ID or API token/);assert(!lines.join().includes(token));
+ const {turn,lines}=make(()=>({ok:false,status:401}));assert.equal(await turn.servers(),null);assert.match(lines[0],/refused TURN_API_TOKEN/);
+ const lost=make(()=>({ok:false,status:404}));await lost.turn.servers();assert.match(lost.lines[0],/TURN_APP_ID/);assert(!lines.join().includes(token));
  const compose=fs.readFileSync(__dirname+'/compose.yml','utf8'),example=fs.readFileSync(__dirname+'/.env.example','utf8');
  for(const k of ['TURN_APP_ID','TURN_API_TOKEN']){assert(compose.includes(k+': ${'+k+':-}'));assert(example.includes(k+'=\n'),'the example holds no secret')}
  assert(fs.readFileSync(__dirname+'/.gitignore','utf8').split('\n').includes('.env'))

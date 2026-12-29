@@ -31,4 +31,13 @@ function createPersistence(client,world,key='boarding-after-hours:shared-world:v
  }
  return {load,schedule,flush,close}
 }
-module.exports={createPersistence};
+// The same snapshot in a plain file, for servers without Redis. A new copy is
+// written beside the old one and swapped in, so a crash cannot leave half a file.
+const fs=require('node:fs/promises'),path=require('node:path');
+function fileStore(file){
+ return {
+  async get(){try{return await fs.readFile(file,'utf8')}catch(err){if(err.code==='ENOENT')return null;throw err}},
+  async set(key,text){await fs.mkdir(path.dirname(file),{recursive:true});await fs.writeFile(file+'.new',text);await fs.rename(file+'.new',file)}
+ }
+}
+module.exports={createPersistence,fileStore};

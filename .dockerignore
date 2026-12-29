@@ -10,3 +10,4 @@ compose*.yml
 *.test.cjs
 playtest*
 wifi-host.cjs
+data

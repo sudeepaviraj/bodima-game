@@ -7,5 +7,12 @@ services:
     environment:
       TURN_APP_ID: ${TURN_APP_ID:-}
       TURN_API_TOKEN: ${TURN_API_TOKEN:-}
+      # The world is saved here, or in Redis when REDIS_URL is set.
+      WORLD_FILE: /data/world.json
+      REDIS_URL: ${REDIS_URL:-}
+    volumes:
+      - world:/data
     init: true
     restart: unless-stopped
+volumes:
+  world:

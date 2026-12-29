@@ -28,6 +28,27 @@ const valleyRules={
  dealer:{name:'Valley Motors',x:30,z:-5},
  showroom:{name:'Valley Supercars',x:33.2,z:-31.2},
  stops:[['Boarding',6.5,-5],['Temple',51,-12],['Lake Gardens',0,-342],['Lantern Market',5,338],['Campus',-181,-217],['Palm Fair',352,-12],['Firefly Bay',330,234],['Palm City',2350,-42],['Hill Temple',-345,-12]].map(([name,x,z],id)=>({name,x,z,id})),
+ // A vehicle left on or beside a road is towed once nobody has been near it for a
+ // while. Times are in milliseconds; slots are bays in the police yard.
+ tow:{wait:120000,near:28,ride:38000,back:360000,fines:{bike:800,tuk:1500,car:5000,super:15000},
+  slots:[...[2443.5,2446.1,2448.7,2451.3,2457,2459.6,2462.2].map(x=>[x,-99.3,Math.PI]),...Array.from({length:9},(_,i)=>[2442.5+i*2.6,-129.4,0])]},
+ fine:num=>valleyRules.tow.fines[num>=valleyRules.supers?'super':valleyRules.kind(num)],
+ packs:['Moon Mint','Sun Drop','Orchid'],
+ crewNames:['Boarding Boys','Night Shift','Kottu Kings','Palm Valley Co','Three Wheel Mafia','Lagoon Crew','Temple Road Traders','Midnight Kade'],
+ // The first workshop: rooms are rented by the game day, which lasts 22 minutes.
+ workshop:{name:'Workshop',x:31.5,z:9.7,reach:9.5,door:[36.4,9.7],price:10000,rent:1500,day:1320000,grace:3,room:60,pots:3,most:6,pot:2500},
+ // Growing, in the order of the packs. Times are real minutes of watered growth; a
+ // plant without water waits, and one that never went dry for long gives an extra pack.
+ strains:[{seed:120,minutes:6,yield:3},{seed:220,minutes:9,yield:3},{seed:340,minutes:14,yield:3}],
+ water:240000,patience:60000,
+ // Where a plant is now, worked out from when it was last touched. The server and
+ // every player use the same sum, so nothing needs sending while it grows.
+ plant(pot,now){
+  if(!pot)return null;
+  const need=this.strains[pot.kind].minutes*60000,passed=Math.max(0,now-pot.at),wet=Math.min(passed,pot.water,need-pot.grown),grown=pot.grown+wet,ripe=grown>=need;
+  return {grown,need,part:grown/need,ripe,water:ripe?pot.water-wet:Math.max(0,pot.water-passed),dry:pot.dry+(ripe?0:passed-wet),left:need-grown}
+ },
+ harvest(pot,now){return this.strains[pot.kind].yield+(this.plant(pot,now).dry<=this.patience?1:0)},
  outfits:[['Original'],['Ocean blue',0x228ad2,0x1b2841],['Cinnamon',0xc54630,0x403838],['Lagoon',0x17977d,0xebe0bb],['Midnight',0x25213b,0x6e788e],['Saffron',0xf3aa2a,0x3b3558]],
  guns:[{name:'Comet pistol',cost:35000,damage:4,range:29,delay:.38},{name:'Solar rifle',cost:55000,damage:4,range:55,delay:.18}],
  // Weapon finishes. The drawings are in armoury.js, in the same order.

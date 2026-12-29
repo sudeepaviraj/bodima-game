@@ -35,6 +35,29 @@ with it.
 | Monara P-One | [Free McLaren P1 GTR](https://sketchfab.com/3d-models/d805bec04cf5407fa7c036c20c726d39) | ALIEEEN |
 | Gajaba W16 | [Bugatti Veyron 16.4 Super Sport - Lowpoly](https://sketchfab.com/3d-models/0ee4c65face949efa4500deb17c79150) | andikapratamaw |
 
+## Workshop models (CC BY 4.0)
+
+Also used under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+**Changes made:** resized, simplified, some parts and markings left out, and
+repacked into `props.bin` and `props-color.jpg`. The authors do not endorse this
+game. The plants, flower pots, grow lights,
+watering can and seed tray were made for this game. The tow truck is Daniel Zhabotinsky's truck, listed above, with its cargo box
+replaced by a flat bed made for this game.
+
+| In the game | Model | Author |
+|---|---|---|
+| Work bench | [Old Work Bench](https://sketchfab.com/3d-models/9fbc30ba31a546fe9370e6de2dcc0707) | OliverTriplett |
+| Mixing cabinet | [Laboratory Machine](https://sketchfab.com/3d-models/ff3e9ee83fd84ab3abb398a67abb005d) | Ellie3D |
+| Shelves | [Rusted metal shelf](https://sketchfab.com/3d-models/b79b141b1eb74ce1bf7d0a23272d2846) | ELIZION |
+| Storage rack | [Industrial Storage Rack](https://sketchfab.com/3d-models/c21c9a687c3d48ad9e74f894c6d2791c) | siddharthkalbage |
+| Jars | [Jar](https://sketchfab.com/3d-models/c8e4632c86fa4245b89a1bcb64fc9562) | mounica.choco9 |
+| Cardboard boxes | [Set of Cardboard Boxes](https://sketchfab.com/3d-models/8986ba512f704ac5b253286a0d1ad8bb) | notanotherapocalypticco |
+| Barrels | [Old tin barrel](https://sketchfab.com/3d-models/20f1ebee339a4b46b9e547782e2aaba9) | 3dhdscan |
+| Crew safe | [Antique Iron Safe](https://sketchfab.com/3d-models/196cf0d3d5094b50874dbf51064a7d3e) | pixelgrapher |
+| Money case | [Suitcase Full of Money](https://sketchfab.com/3d-models/6470ac1ca16f4769b65055a461bfe57a) | mmkh |
+| Carry bag | [Military Duffel bag](https://sketchfab.com/3d-models/d69478f0c5334e189e98f99e84bbe3e6) | sousinho |
+| Phone | [old nokia phone low poly](https://sketchfab.com/3d-models/a022864ae7b642a39469652c3eda2b9a) | dadybandit |
+
 ## Building models (CC BY 4.0)
 
 Also used under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

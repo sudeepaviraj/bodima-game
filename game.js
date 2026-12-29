@@ -126,6 +126,8 @@ function run(model,lightData){
   }
   if(e.kind==='horn'){const v=land.fleet[e.detail];if(v)horn(max(0,1-meters(v.x,v.z)/48),false);return}
   if(e.kind==='gift')return gift(e);
+  if(e.kind==='crew')return fromCrew(JSON.parse(e.detail));
+  if(e.kind==='towed')return towedAway(land.fleet[e.detail],e.slot);
   if(e.kind!=='swing'&&e.kind!=='shot')return;
   const source=life.actors[e.slot],driver=ctrl.peers.get(e.slot);
   if(!driver)return;
@@ -914,7 +916,7 @@ function run(model,lightData){
  const meters=(x,z)=>Math.hypot(p.x-x,p.z-z);
  const inYard=()=>abs(p.x)<2.9&&p.z<.2&&p.z> -5.7;
  function nearestBike(){
-  const valid=land.fleet.filter(v=>v.driver==null||v.passengers.length+v.fares<valleyRules.seats(v.num));
+  const valid=land.fleet.filter(v=>v.towed?!v.riding:v.driver==null||v.passengers.length+v.fares<valleyRules.seats(v.num));
   return valid.sort((a,b)=>meters(a.x,a.z)-meters(b.x,b.z))[0]||land.bike
  }
  function toggleYard(){
@@ -927,6 +929,7 @@ function run(model,lightData){
   const v=nearestBike(),d=meters(v.x,v.z),back=inYard()&&abs(p.z+3.35)<1.35;
   if(back&&(!model.yard.open||d>1.2))return {run:toggleYard,label:(model.yard.open?'Close':'Open')+' yard roller'};
   const big=isSuper(v);
+  if(v.towed)return d<2.9&&!v.riding?{run:()=>towPage(v),label:v.name+' · Towed · Fine '+cash(valleyRules.fine(v.num))}:undefined;
   if(big&&d<2.9&&v.driver==null&&!canDrive(v)&&ctrl.actor)return {run:()=>carPage(v),label:v.name+' · '+cash(valleyRules.prices[v.num])};
   if(d<2.14&&v.driver==null&&!canDrive(v)&&ctrl.actor)return {run:()=>navigate(valleyRules.dealer),label:v.name+' locked · Find Valley Motors'};
   if(d<(big?2.85:2.14)&&abs(alt-land.surfaceAt(v.x,v.z))<1&&!(p.z< -3.35&&v.z> -3.35&&!model.yard.clear))
@@ -962,6 +965,7 @@ function run(model,lightData){
    ctrl.outside=!inHouse(p.x,p.z);pitch=-.28;stop();landscapeUI();updateRoom(true);network.nudge();return
   }
   if(meters(v.x,v.z)>(isSuper(v)?2.9:2.4))return;
+  if(v.towed)return towPage(v);
   const guest=v.driver!=null;if(!guest&&!canDrive(v))return show('Locked · Buy at Valley Motors');
   if(network.playing){seatRequest=true;network.send('board',v.num,+guest);show('Taking seat…');return}
   sit(v,false)
@@ -1001,7 +1005,7 @@ function run(model,lightData){
   resumeProgress(w.player);engine.relight()
  }
  function world(state,queue,first){
-  const me=ctrl.actor.id;
+  const me=ctrl.actor.id;ctrl.crew=state.crew||null;
   if(first){wanted=0;custody="";lastDeath=-1;harm.clear();for(const n of [...life.actors,...land.crowd])n.dead=false;bank.restore(state.progress?.bank||{});market.sync(true);resumeProgress(state.progress)}
   if(!queue.some(e=>e.type==='yard')){
    lastYard=model.yard.open=!!state.yard;if(first)model.yard.amount=+lastYard
@@ -1012,7 +1016,7 @@ function run(model,lightData){
     const skin=queue.some(e=>e.type==='livery'&&e.value===row.num)?v.skin:row.skin||0;
     if(!(ctrl.riding&&!ctrl.passenger&&row.driver===me&&v.num===ctrl.vehicle))Object.assign(v,row);
     else {v.passengers=row.passengers||[];v.fares=row.fares||0;if(!queue.some(e=>e.type==='headlights'))v.lights=row.lights}
-    v.skin=skin
+    v.skin=skin;v.towedAt=v.towed?(v.towed.at-land.epoch)/1000:0
    }
    const vehicle=state.bikes.find(v=>v.driver===me||v.passengers?.includes(me));
    if(vehicle&&!ctrl.riding)sit(land.fleet[vehicle.num],vehicle.driver!==me);
@@ -1137,6 +1141,7 @@ function run(model,lightData){
   if(car){if(!wanted)Object.assign(officer,{x:car.x,z:car.z,yaw:car.yaw});pursue(1)}
  };
  function tickWorld(dt){
+  watchParking(dt);
   if(!ctrl.actor||!bank.data){ctrl.jump=0;return}
   if(custody){
    const left=Math.ceil((lockUntil-Date.now())/1000);
@@ -1172,13 +1177,14 @@ function run(model,lightData){
   const hp=harm.get('a'+ctrl.actor.id)?.hp??4;
   weather=sin(t*.021)>.84&&Math.cos(t*.009)<.8;
   const st=(wanted?'★'.repeat(wanted)+'  ':'')+(bank.data.cash<0?'DEBT  ':'')+'♥ '+hp*25+'   /   Food '+Math.round(bank.data.hunger)+'   /   Run '+Math.ceil(stamina)+(weather?'  ·  Rain':'');
-  const eq=ctrl.riding?(ctrl.passenger?'Passenger · ':'')+land.bike.name+'   Fuel '+Math.ceil(land.bike.fuel)+'   Body '+Math.ceil(land.bike.condition):ctrl.weapon?valleyRules.guns[ctrl.weapon-1].name+'  ·  '+bank.data.ammo:'Backpack   I';
+  const eq=ctrl.can>0&&shed.inside(p.x,p.z)?'Watering can   '+ctrl.can+' of 6':ctrl.riding?(ctrl.passenger?'Passenger · ':'')+land.bike.name+'   Fuel '+Math.ceil(land.bike.fuel)+'   Body '+Math.ceil(land.bike.condition):ctrl.weapon?valleyRules.guns[ctrl.weapon-1].name+'  ·  '+bank.data.ammo:'Backpack   I';
   if($('vitals').textContent!==st)$('vitals').textContent=st;
   if($('gearKey').textContent!==eq)$('gearKey').textContent=eq;
   $('vitals').classList.toggle('danger',!!wanted||hp<2)
  }
+ const underRoof=()=>land.vault.inside(p.x,p.z)||land.premises.inside(p.x,p.z)||land.showroom.covered(p.x,p.z);
  function climate(){
-  if(!weather||!ctrl.outside||campus()?.v>24)return;
+  if(!weather||!ctrl.outside||campus()?.v>24||underRoof())return;
   const g=ink;g.save();g.strokeStyle='#ddf1ff70';g.fillStyle=t%13<.085?'#e5f3ffab':'#16304928';
   g.fillRect(0,0,innerWidth,innerHeight);g.beginPath();
   for(let i=1;i<=160;i++){let x=(i*147.9+t*60)%innerWidth,y=(i*i*17+t*(810+37*(i%8)))%innerHeight;g.moveTo(x,y);g.lineTo(x+2,y+15)}
@@ -1198,6 +1204,7 @@ function run(model,lightData){
   if(!ctrl.outside)row('Change outfit',valleyRules.outfits[d.outfit][0]+'  ›',wardrobe);
   row('Work & vehicles','Jobs, fares, garage  ›',workMenu);
   if(ctrl.riding&&!ctrl.passenger)row('Headlights',land.bike.lights?'On':'Off',()=>{toggle();backpack()});
+  if(network.playing)row('Crew',ctrl.crew?.mine?ctrl.crew.mine.name+' · '+cash(ctrl.crew.mine.money)+'  ›':ctrl.crew?.invites.length?'You are invited  ›':'Start one  ›',crewMenu);
   row('Wallet & bay contacts',bank.count()+' packs  ›',()=>market.open());
   if(delivery)row('Parcel for '+delivery.name,'Rs '+d.fare,()=>atlas());
   for(const [i,n] of Object.entries(d.items)){
@@ -1301,6 +1308,151 @@ function run(model,lightData){
    })
   }
  }
+ // ---- Towing. The player running the traffic reports what is left by a road;
+ // the server decides, so everyone sees the same thing.
+ const loose=new Map();let parkingCheck=0;
+ function watchParking(dt){
+  if((parkingCheck-=dt)>0||!network.playing||!ctrl.trafficMaster)return;parkingCheck=2;
+  const people=[ctrl,...ctrl.peers.values()],now=performance.now();
+  for(const v of land.fleet){
+   const [,hx,hz]=valleyRules.bikes[v.num],busy=v.driver!=null||v.towed||v.passengers.length||Math.hypot(v.x-hx,v.z-hz)<4.5||people.some(q=>Math.hypot(q.x-v.x,q.z-v.z)<valleyRules.tow.near)||!land.road(v.x,v.z,v.kind==='bike'?.7:1.5);
+   if(busy)loose.delete(v.num);
+   else if(!loose.has(v.num))loose.set(v.num,now);
+   else if(now-loose.get(v.num)>valleyRules.tow.wait+2500){loose.set(v.num,now-valleyRules.tow.wait+12000);network.send('abandoned',v.num)}
+  }
+ }
+ function towedAway(v,by){
+  if(!v)return;const mine=by===ctrl.actor.id||bank.data.owned.includes(v.num);
+  if(mine)show(v.name+' was left by the road and towed · Fine '+cash(valleyRules.fine(v.num))+' · I, Work & vehicles',6);
+  else if(meters(v.towed?.x??v.x,v.towed?.z??v.z)<200)show('A tow truck is taking '+v.name,3)
+ }
+ function towPage(v){
+  const fine=valleyRules.fine(v.num),d=bank.data,near=meters(v.x,v.z)<6,row=menu(v.name+' · Towed','Police yard, Palm City  /  You have '+cash(d.cash));
+  if(!canDrive(v))return row('Only its owner can collect it','Back',()=>panel.close());
+  if(v.riding)return row('On the tow truck','Try again shortly',()=>panel.close());
+  const pay=(price,home)=>()=>{
+   if(!v.towed||d.cash<price)return;bank.charge(home?v.name+' · Fine and delivery':v.name+' · Fine',-price);network.send('untow',v.num,+home);market.sync();network.persist();panel.close();
+   show(home?v.name+' is back at its stand':'Fine paid · '+v.name+' is yours to drive',4)
+  };
+  row('Pay the fine here',near?cash(fine):'At the yard',near&&d.cash>=fine?pay(fine,false):null);
+  row('Pay and have it delivered to its stand',cash(fine*2),d.cash>=fine*2?pay(fine*2,true):null);
+  if(!near)row('Show me the yard',Math.round(meters(v.x,v.z))+' m  ›',()=>navigate(v));
+  if(d.cash<fine)$('kitInfo').textContent+='  /  Not enough for the fine'
+ }
+ // ---- The crew. Shared money and stock live on the server. -------------------
+ const mate=slot=>slot===ctrl.actor.id?'You':life.actors[slot]?.name||'Someone',work=valleyRules.workshop,shed=land.premises;
+ const crewNow=()=>ctrl.crew?.mine,send=(...a)=>{network.send(...a);network.nudge()};
+ // Menus redraw once the server has answered.
+ const after=fn=>setTimeout(()=>{if(panel.open&&menuMode==='kit')fn()},380);
+ function fromCrew(e){
+  const d=bank.data;
+  if(e.cash){bank.charge(e.back?'Returned':'Crew safe',e.cash);if(e.back)show('That did not go through. Your money is back.',3)}
+  if(e.pack!==undefined&&d.stock[e.pack]!==undefined){d.stock[e.pack]+=e.n;bank.save();if(e.back)show('The rack could not take that. You have it back.',3)}
+  if(e.invite)show('You are invited to join '+e.invite+' · I, Crew',5);
+  if(e.joined!==undefined)show(mate(e.joined)+' joined the crew',3);
+  if(e.picked!==undefined)show((e.picked===ctrl.actor.id?'Harvested ':mate(e.picked)+' harvested ')+e.n+' × '+valleyRules.packs[e.kind]+' · On the rack',4);
+  if(e.say)show(e.say,5);
+  market.sync();network.persist()
+ }
+ function crewMenu(){
+  const c=crewNow();
+  if(!c){
+   const row=menu('Crew','Share money, stock and a workshop with friends.');
+   for(const i of ctrl.crew?.invites||[]){row('Join '+i.name,'Accept',()=>{send('crew_answer',i.id,1);after(crewMenu)});row('Say no to '+i.name,'Decline',()=>{send('crew_answer',i.id,0);after(crewMenu)})}
+   valleyRules.crewNames.forEach((name,i)=>{if(!ctrl.crew?.names.includes(name))row('Start '+name,'Create',()=>{send('crew_new',i);after(crewMenu)})});
+   return row('Back','‹',backpack)
+  }
+  const row=menu(c.name,'Safe '+cash(c.money)+'  /  '+c.members.length+(c.members.length===1?' member':' members'));
+  if(!c.workshop){
+   row('Goal · Rent the workshop',cash(min(c.money,work.price))+' of '+cash(work.price),()=>navigate({name:'Workshop',x:work.door[0]+1.2,z:work.door[1]}));
+   row('Put in or take out money',cash(c.money)+'  ›',crewMoney)
+  }else row(c.workshop.owed?'Workshop · Rent owed '+cash(c.workshop.owed*work.rent):'Workshop',Math.round(meters(work.x,work.z))+' m  ›',()=>navigate({name:'Workshop',x:work.door[0]+1.2,z:work.door[1]}));
+  for(const [slot,on] of c.members)row(mate(slot),on?'Online':'Away');
+  for(const id of ctrl.peers.keys())if(!c.members.some(m=>m[0]===id))row('Invite '+life.actors[id].name,'Invite',()=>{send('crew_invite',id);show('Invited '+life.actors[id].name)});
+  row('What happened lately','Open  ›',()=>{
+   const r=menu(c.name+' · Lately','');for(const l of c.log)r((l.slot===null?'':mate(l.slot)+' · ')+l.text,l.amount?(l.amount>0?'+':'−')+cash(abs(l.amount)):'');r('Back','‹',crewMenu)});
+  row('Leave the crew','Leave  ›',()=>{
+   const last=c.members.length===1,r=menu('Leave '+c.name+'?',last?'You are the last member. The money and stock come with you, and the workshop is given up.':'The money and stock stay with the crew.');
+   r('Leave','Confirm',()=>{send('crew_leave');panel.close();show('You left '+c.name)});r('Stay','‹',crewMenu)});
+  row('Back','‹',backpack)
+ }
+ function crewMoney(){
+  const c=crewNow(),d=bank.data;if(!c)return crewMenu();
+  const row=menu(c.name+' · Safe','In the safe '+cash(c.money)+'  /  You have '+cash(d.cash));
+  for(const n of [...new Set([500,2000,10000,d.cash])].filter(n=>n>0&&n<=d.cash))row(n===d.cash?'Put in everything':'Put in',cash(n),()=>{bank.charge('Crew safe',-n);send('crew_fund',n);market.sync();network.persist();tone(520,.12,.04,780);after(crewMoney)});
+  for(const n of [...new Set([500,2000,10000,c.money])].filter(n=>n>0&&n<=c.money))row(n===c.money?'Take out everything':'Take out',cash(n),()=>{send('crew_take',n);tone(392,.12,.04,300);after(crewMoney)});
+  row('Back','‹',crewMenu)
+ }
+ function crewStock(){
+  const c=crewNow(),d=bank.data;if(!c?.workshop)return;
+  const total=c.stock.reduce((a,b)=>a+b,0),row=menu('Storage rack',total+' of '+work.room+' packs  /  Everyone in the crew can use it.');
+  valleyRules.packs.forEach((name,i)=>{
+   const mine=d.stock[i],room=work.room-total;
+   if(mine)row('Store '+name,min(mine,room)+' packs',room?()=>{const n=min(d.stock[i],room);if(n<1)return;d.stock[i]-=n;bank.save();send('crew_store',i,n);market.sync();network.persist();after(crewStock)}:null);
+   if(c.stock[i]){const carry=max(0,bank.size()-bank.count());row('Take '+name+' · '+c.stock[i]+' stored',carry?min(carry,c.stock[i])+' packs':'Bag full',carry?()=>{send('crew_unstore',i,min(carry,c.stock[i]));after(crewStock)}:null)}
+  });
+  if(!total&&!bank.count())row('Nothing here yet','Buy packs from Gune');
+  row('Close','×',()=>panel.close())
+ }
+ function workshopPrompt(){
+  if(!network.playing||ctrl.riding||meters(work.x,work.z)>11)return;
+  const c=crewNow(),at=shed.at,close=(q,r)=>meters(q.x,q.z)<r;
+  if(close(at.door,2.3)&&shed.shut)return {label:c?.workshop?'Rent owed '+cash(c.workshop.owed*work.rent)+' · Pay':'Workshop to let · '+cash(work.price),run:rentPage};
+  if(!shed.inside(p.x,p.z)||shed.shut)return;
+  if(close(at.barrel,1.35)&&(ctrl.can||0)<6)return {label:'Fill the watering can',run:()=>{ctrl.can=6;tone(210,.5,.05,340,'triangle');show('Watering can full · 6 pots',2)}};
+  if(close(at.bench,1.4)&&cos(yaw)>.2)return {label:'Work bench · Seeds and pots',run:benchPage};
+  const bed=gardenPrompt(c);if(bed)return bed;
+  if(close(at.safe,1.5))return {label:'Crew safe · '+cash(c.money),run:crewMoney};
+  if(close(at.rack,1.7))return {label:'Storage rack · '+c.stock.reduce((a,b)=>a+b,0)+' packs',run:crewStock}
+ }
+ // ---- Growing. Anyone in the crew can do any part of it.
+ const serverNow=()=>(land.epoch||0)+t*1000,mins=ms=>ms>90000?Math.ceil(ms/60000)+' min':Math.max(1,Math.ceil(ms/1000))+' s';
+ function gardenPrompt(c){
+  // The pot in front of you, of those within reach.
+  let best=-1,score=1.55;shed.beds.forEach(([x,z],i)=>{if(i>=c.workshop.pots.length)return;const d=meters(x,z),face=d>.01?((x-p.x)*-sin(yaw)+(z-p.z)*-cos(yaw))/d:1,s=d-.55*face;if(d<1.75&&s<score){score=s;best=i}});
+  if(best<0)return;
+  const pot=c.workshop.pots[best],name='Pot '+(best+1);
+  if(!pot){
+   const have=c.workshop.seeds.map((n,i)=>n?i:-1).filter(i=>i>=0);
+   return {label:have.length?name+' · Plant'+(have.length===1?' '+valleyRules.packs[have[0]]:''):name+' · Empty · Seeds are at the bench',run:()=>{if(have.length===1)plantIn(best,have[0]);else if(have.length)plantPage(best);else benchPage()}}
+  }
+  const now=serverNow(),q=valleyRules.plant(pot,now),what=valleyRules.packs[pot.kind];
+  if(q.ripe)return {label:'Harvest '+what+' · '+valleyRules.harvest(pot,now)+' packs',run:()=>{send('crew_pick',best);tone(440,.18,.05,740)}};
+  const wet=Math.round(q.water/valleyRules.water*100);
+  if(wet<80&&ctrl.can>0)return {label:'Water '+what+' · Soil '+wet+'%',run:()=>{ctrl.can--;send('crew_water',best);shed.water(best,t);tone(620,.4,.03,380,'sine');tone(840,.3,.02,520,'sine',.1);if(!ctrl.can)show('The can is empty · Fill it at the barrel',2.5)}};
+  return {label:wet<25?what+' is thirsty · Fill the can at the barrel':what+' · '+Math.floor(q.part*100)+'% · '+mins(q.left)+' of growing left',run:()=>show(what+' · '+Math.floor(q.part*100)+'% grown · Soil '+wet+'%',3)}
+ }
+ function plantIn(i,kind){send('crew_plant',i,kind);tone(180,.2,.06,130,'triangle');show(valleyRules.packs[kind]+' planted · Now give it water',3)}
+ function plantPage(i){
+  const c=crewNow(),row=menu('Pot '+(i+1),'What do you want to plant?');if(!c?.workshop)return;
+  c.workshop.seeds.forEach((n,k)=>{if(n)row(valleyRules.packs[k]+' · '+n+(n===1?' seed':' seeds'),valleyRules.strains[k].minutes+' min',()=>{panel.close();plantIn(i,k)})});
+  row('Close','×',()=>panel.close())
+ }
+ function benchPage(){
+  const c=crewNow(),w=c?.workshop;if(!w)return;
+  const row=menu('Work bench','Paid from the crew safe  /  '+cash(c.money));
+  valleyRules.packs.forEach((name,i)=>{
+   const s=valleyRules.strains[i];
+   for(const n of [1,w.pots.length])row(name+' seed'+(n>1?'s × '+n:'')+(n===1?' · You have '+w.seeds[i]:''),cash(s.seed*n),c.money>=s.seed*n?()=>{send('crew_seeds',i,n);tone(520,.1,.04,700);after(benchPage)}:null)
+  });
+  if(w.pots.length<work.most)row('Another pot · '+w.pots.length+' of '+work.most,cash(work.pot),c.money>=work.pot?()=>{send('crew_pot');tone(300,.2,.05,220,'triangle');after(benchPage)}:null);
+  row('How it works','Open  ›',()=>{
+   const r=menu('Growing','Plants grow while you are away, as long as the soil is wet.');
+   r('1 · Plant a seed','In any empty pot');r('2 · Water it','A full pot lasts '+valleyRules.water/60000+' min');r('3 · Harvest','Packs go on the rack');
+   valleyRules.packs.forEach((name,i)=>{const s=valleyRules.strains[i];r(name,s.minutes+' min · '+s.yield+' to '+(s.yield+1)+' packs')});r('Never dry for over a minute','1 pack more');r('Back','‹',benchPage)});
+  row('Close','×',()=>panel.close())
+ }
+ function rentPage(){
+  const c=crewNow(),row=menu('Workshop','A room for the crew, with a safe and a storage rack.');
+  if(!c)return row('You need a crew first','Crew  ›',crewMenu);
+  if(c.workshop){
+   const due=c.workshop.owed*work.rent;row('Pay the rent owed',cash(due),c.money>=due?()=>{send('crew_settle');panel.close();show('Rent paid. The door is open.')}:null);
+   if(c.money<due)row('Not enough in the safe','Put money in  ›',crewMoney);return
+  }
+  row('Rent it from the crew safe',cash(work.price),c.money>=work.price?()=>{send('crew_rent');panel.close();tone(640,.2,.06,1080);show('The workshop is yours · Rent '+cash(work.rent)+' a day',4)}:null);
+  row('In the crew safe',cash(c.money)+'  ›',crewMoney);
+  $('kitInfo').textContent='Then '+cash(work.rent)+' each game day, taken from the safe while someone in the crew is playing.'
+ }
  // ---- Supercars. Each has its own page; every skin comes free with the car.
  const kmh=v=>Math.round(valleyRules.tune[v.num][0]*3.6),wearing=v=>valleyRules.paints[v.skin||0][0];
  const atShowroom=v=>v?meters(v.x,v.z)<4.5||roadwork.distance(p,valleyRules.showroom)<2.8:roadwork.distance(p,valleyRules.showroom)<2.8;
@@ -1351,7 +1503,7 @@ function run(model,lightData){
   const row=menu('Work & vehicles','Choose a job or mark a destination on the map.');
   if(ctrl.riding&&land.bike.kind==='tuk'&&!ctrl.passenger)row('Three-wheeler fares','Open  ›',taxiMenu);
   else row('Drive passengers','Find a free tuk',()=>{
-   const free=land.fleet.filter(v=>v.kind==='tuk'&&v.driver==null);
+   const free=land.fleet.filter(v=>v.kind==='tuk'&&v.driver==null&&!v.towed);
    if(free.length)navigate(nearest(free));else $('kitInfo').textContent='All three-wheelers are in use.'
   });
   row('Parcel courier',delivery?'Track '+delivery.name:'Nearest store',()=>navigate(delivery||nearest(land.shops.filter(s=>!s.upstairs))));
@@ -1366,7 +1518,8 @@ function run(model,lightData){
   row('Valley Supercars','Find showroom',()=>navigate(valleyRules.showroom));
   row('Nearest available bike','Track',()=>{const v=availableBike();if(v)navigate(v);else show('All bikes are in use.')});
   for(const num of bank.data.owned){
-   const v=land.fleet[num];row(v.name+' · Owned',Math.round(meters(v.x,v.z))+' m  ›',()=>isSuper(v)?carPage(v):navigate(v))
+   const v=land.fleet[num];if(v.towed){row(v.name+' · Towed','Fine '+cash(valleyRules.fine(num))+'  ›',()=>towPage(v));continue}
+   row(v.name+' · Owned',Math.round(meters(v.x,v.z))+' m  ›',()=>isSuper(v)?carPage(v):navigate(v))
   }
   row('Nearest filling station','Track',()=>navigate(nearest(pumps.map(([x,z])=>({x,z,name:'Fuel station'})))));
   if(land.destination)row('Route to '+land.destination.name,'Clear',()=>navigate(null))
@@ -1452,6 +1605,7 @@ function run(model,lightData){
   if(atKeeper())return {label:'Loku Hamuduruwo · Free weapons & skins',run:()=>{
    land.vault.monk.talk(t,minOfDay);townLine={actor:land.vault.monk,text:'නොමිලේ. අරගෙන යන්න.',strength:1,until:t+3.65};storeroom()
   }};
+  const shed=workshopPrompt();if(shed)return shed;
   if(roadwork.distance(p,valleyRules.dealer)<2.8)return {label:'Valley Motors · Buy vehicles',run:sales};
   if(!ctrl.riding&&atShowroom())return {label:'Nuwan · Valley Supercars',run:showroom};
   const c=campus();
@@ -1509,7 +1663,7 @@ function run(model,lightData){
  }
  let tracking=false;
  function availableBike(){
-  const bikes=land.fleet.filter(v=>v.kind==='bike'&&v.driver==null);
+  const bikes=land.fleet.filter(v=>v.kind==='bike'&&v.driver==null&&!v.towed);
   return bikes.length?nearest(bikes):null
  }
  function trackBike(){
@@ -1787,7 +1941,7 @@ function run(model,lightData){
   for(const a of life.actors)if(a!==ctrl.actor)a.outfit=ctrl.peers.get(a.id)?.outfit||0;
   market.update();land.clock=minOfDay;land.elapsed=t;
   ctrl.finish=finish();land.update(t,ctrl.actor,cam,minOfDay,day,ctrl);
-  land.indoors=!!campus()||land.vault.inside(p.x,p.z);land.rain=weather;ambience.tick(land,p,ctrl,weather,day,yaw);
+  land.indoors=!!campus()||underRoof();land.rain=weather;ambience.tick(land,p,ctrl,weather,day,yaw);
   engine.draw(moving,t,day,warm);effects();climate();impactEffects();combatEffects();dialogue();bearing();
   if(ctrl.outside){
    updateRoom();roadHint();

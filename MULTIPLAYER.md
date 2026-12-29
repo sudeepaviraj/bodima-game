@@ -8,9 +8,8 @@ The Compose port is bound to localhost. For Wi-Fi or public hosting, configure
 an appropriate host binding and an HTTPS reverse proxy. Voice and secure
 browser features require HTTPS outside localhost.
 
-The default container keeps the world in memory, so restarting it resets
-progress. To persist progress, provide a Redis server and set `REDIS_URL`
-in the container environment. Store credentials outside the repository.
+The world is saved in a Docker volume, so progress survives restarts and rebuilds.
+Store credentials in `.env`, outside the repository.
 
 Start one game server with `npm install` followed by `node demo-server.cjs`.
 Open `http://127.0.0.1:4173/` on the server's computer. The default bind address
@@ -18,11 +17,14 @@ is localhost. For other devices, configure `HOST` and `PORT`, and put the server
 behind an HTTPS reverse proxy. Browsers require a secure context for multiplayer
 features such as voice and secure random identifiers.
 
-The server keeps world state in memory by default. Set `REDIS_URL` in the server's
-environment to enable snapshot recovery across restarts, for example:
+The server saves the world to `data/world.json` a moment after each change and loads
+it when it starts. Set `WORLD_FILE` to choose another place, or `WORLD_FILE=off` to
+keep it in memory only. With Docker the file lives in the `world` volume, so it
+survives `docker compose up --build`; `docker compose down -v` deletes it. To use
+Redis instead, set `REDIS_URL`, for example:
 
 ```
-REDIS_URL=redis://206.189.83.23:6379 node demo-server.cjs
+REDIS_URL=redis://your-redis-host:6379 node demo-server.cjs
 ```
 
 Use `rediss://` for a TLS-enabled Redis server. Supply credentials through the
@@ -165,6 +167,45 @@ The prices, speeds and skins are listed in `rules.js`. `supercars.js` builds the
 showroom, and `paintwork()` in `realism.js` draws the skins. High graphics loads
 `supercars.bin` (about 3 MB with textures); Performance mode uses simple shapes.
 
+## Crew and workshop
+
+Press **I**, then **Crew**, to start a crew or accept an invitation. A crew shares a
+safe, stock and a workshop. First save Rs 10,000 in the safe, then rent the workshop
+behind the house by Valley Motors (**W** on the map). Its door opens for the crew.
+Inside, use the safe for money and the rack for up to 60 packs. Rent is Rs 1,500 a
+game day (22 minutes), taken from the safe only while someone in the crew is
+playing. After three unpaid days the door locks until the rent is paid at the door.
+If the last member leaves, the money and stock go with them.
+
+### Growing
+
+Buy seeds and extra pots at the work bench (paid from the crew safe), plant them in
+the pots, fill the watering can at the barrel, and water. Anyone in the crew can do
+any part of it. A full pot stays wet for 4 minutes; a dry plant stops growing but
+never dies, and plants keep growing while everyone is away.
+
+| Plant | Seed | Watered growth | Harvest |
+|---|---|---|---|
+| Moon Mint | Rs 120 | 6 min | 3 to 4 packs |
+| Sun Drop | Rs 220 | 9 min | 3 to 4 packs |
+| Orchid | Rs 340 | 14 min | 3 to 4 packs |
+
+The fourth pack is for plants that were never dry for more than a minute in all.
+Harvests go on the rack. The workshop starts with 3 pots and can have 6 (Rs 2,500
+each). The plants, pots, lights and watering can were modelled for this game.
+
+`crews.cjs` holds the rules on the server, `premises.js` builds the yard and the
+workshop, and prices and names are in `rules.js`.
+
+## Towing
+
+A vehicle left on or beside a road is towed once nobody has been within 28 m for two
+minutes. It goes to the police yard in Palm City (**Y** on the map). Pay the fine
+there (bike Rs 800, three-wheeler 1,500, car 5,000, supercar 15,000), or pay double
+from **I**, **Work & vehicles** to have it delivered to its stand. Shared bikes and
+three-wheelers also return by themselves after six minutes. Vehicles parked off the
+road or at their stand are never towed.
+
 ## Traffic and people
 
 `journeys.js` turns the roads into a network of junctions. Each car picks a
@@ -203,5 +244,5 @@ Admin actions that affect a player's local inventory or
 movement still rely on that player's client; this prototype is not cheat-proof.
 
 The server and static files must be restarted/redeployed to use new server code.
-An in-memory world is lost when restarted. The current Redis endpoint must be
+With `WORLD_FILE=off` the world is lost when restarted. The current Redis endpoint must be
 reachable before a Redis-backed restart can be verified.

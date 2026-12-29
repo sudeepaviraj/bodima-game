@@ -20,7 +20,7 @@ function createTurn({id='',token='',fetch:ask=globalThis.fetch,now=Date.now,log=
  async function renew(){
   try{
    const res=await ask('https://rtc.live.cloudflare.com/v1/turn/keys/'+id+'/credentials/generate-ice-servers',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({ttl:LIFE}),signal:AbortSignal.timeout(6000)});
-   if(!res.ok)throw new Error(res.status===401||res.status===403||res.status===404?'Cloudflare refused the TURN app ID or API token ('+res.status+')':'Cloudflare answered '+res.status);
+   if(!res.ok)throw new Error(res.status===404?'Cloudflare has no TURN app with this TURN_APP_ID (404). Copy the ID of the TURN app itself, not its name, your account ID or a Serverless SFU app ID':res.status===401||res.status===403?'Cloudflare refused TURN_API_TOKEN ('+res.status+'). Use the token shown when the TURN app was created, not a general Cloudflare API token':'Cloudflare answered '+res.status);
    const servers=choose((await res.json()).iceServers);if(!servers)throw new Error('no relay in the answer');
    if(!kept)log.log('Relay ready: Cloudflare TURN');
    kept=servers;at=now();failed=-Infinity

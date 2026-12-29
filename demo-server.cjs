@@ -5,14 +5,14 @@ const path = require('path');
 const zlib = require('zlib');
 const world = require('./world-server.cjs');
 const {createLive} = require('./live.cjs');
-const {createPersistence}=require('./world-persistence.cjs');
+const {createPersistence,fileStore}=require('./world-persistence.cjs');
 const {createAdminAuth,safeConnection,ADMIN_PASSWORD}=require('./admin-auth.cjs');
 const {createTurn}=require('./turn.cjs');
 const root = __dirname;
 const turn=createTurn({id:process.env.TURN_APP_ID||process.env.TURN_KEY_ID,token:process.env.TURN_API_TOKEN||process.env.TURN_KEY_API_TOKEN});
 const types = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.jpg':'image/jpeg','.wav':'audio/wav'};
 let persistence=null,redis=null;
-const storage=()=>persistence?(redis?.isReady?'redis':'offline'):'memory';
+const storage=()=>persistence?(redis?(redis.isReady?'redis':'offline'):'file'):'memory';
 const live=createLive(world,{changed:()=>persistence?.schedule(),storage});
 const admin=createAdminAuth(ADMIN_PASSWORD);
 const server=http.createServer((req,res)=>{
@@ -69,7 +69,7 @@ const server=http.createServer((req,res)=>{
   if(name.slice(1).includes('/')||!['.html','.js','.css','.svg','.jpg','.bin','.wav'].includes(path.extname(file))||name.split('/').some(part=>part.startsWith('.'))){res.writeHead(404).end('Not found');return}
   fs.readFile(file,(err,data)=>{
     if(err){res.writeHead(404).end('Not found');return}
-    res.writeHead(200,{'Content-Type':types[path.extname(file)] || 'application/octet-stream','Cache-Control':/^\/(materials-\w+\.jpg|(vehicles|supercars|buildings)(-\w+\.jpg|\.bin))$/.test(name)?'public, max-age=604800':'no-store'});res.end(data)
+    res.writeHead(200,{'Content-Type':types[path.extname(file)] || 'application/octet-stream','Cache-Control':/^\/(materials-\w+\.jpg|(vehicles|supercars|props|buildings)(-\w+\.jpg|\.bin))$/.test(name)?'public, max-age=604800':'no-store'});res.end(data)
   });
 });
 server.on('upgrade',(req,socket,head)=>{
@@ -84,6 +84,15 @@ async function start(){
   redis.on('error',err=>console.error('Redis connection error:',err.message));
   await redis.connect();persistence=createPersistence(redis,world,process.env.WORLD_REDIS_KEY||undefined);
   await persistence.load();console.log('Redis world persistence enabled')
+ }else if(process.env.WORLD_FILE!=='off'){
+  const file=path.resolve(process.env.WORLD_FILE||path.join(root,'data','world.json'));
+  persistence=createPersistence(fileStore(file),world);
+  try{await persistence.load()}
+  catch(err){
+   // Keep an unreadable save for repair instead of writing over it.
+   const aside=file+'.bad-'+Date.now();await fs.promises.rename(file,aside).catch(()=>{});console.error('Saved world could not be read ('+err.message+'). Kept as '+aside+'; starting fresh.')
+  }
+  console.log('World is saved to '+file)
  }else console.log('Using temporary in-memory world state');
  server.listen(Number(process.env.PORT)||4173,process.env.HOST||'127.0.0.1',()=>{console.log('Shared world server listening');turn.enabled?turn.servers():console.log('No relay set: players connect directly or through this server')})
 }
