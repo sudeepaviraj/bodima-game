@@ -673,11 +673,12 @@ function run(model,lightData){
   if(e.altKey||e.ctrlKey||e.metaKey)return;
   if(document.getElementById('adminDebug')?.open)return;
   const k=e.key.toLowerCase();
-  if(panel.open){if(e.target.tagName==='INPUT'||network.ended||network.choosing)return;if(ctrl.actor&&['m','?','r','q','i'].includes(k))panel.close();return}
+  if(panel.open){if(e.target.tagName==='INPUT'||network.ended||network.choosing)return;if(ctrl.actor&&['m','?','r','q','i','o'].includes(k))panel.close();return}
   if(custody||ctrl.actor?.knocked)return;
   if(!e.repeat){
    if(k==='h'&&ctrl.riding){horn();return}
    if(k==='i'){e.preventDefault();backpack();return}
+   if(k==='o'){e.preventDefault();phonePage();return}
    if(k==='y')toggleYard();
    if(k===' '&&!ctrl.riding&&!ctrl.action&&hop<0&&stamina>9){hop=0;stamina-=9;network.nudge()}
    if(['0','1','2'].includes(k)){if(!+k||bank.data.guns&+k){ctrl.weapon=+k;network.nudge()}else show('Not in your backpack.')}
@@ -928,7 +929,8 @@ function run(model,lightData){
   if(ctrl.riding)return;
   const v=nearestBike(),d=meters(v.x,v.z),back=inYard()&&abs(p.z+3.35)<1.35;
   if(back&&(!model.yard.open||d>1.2))return {run:toggleYard,label:(model.yard.open?'Close':'Open')+' yard roller'};
-  const big=isSuper(v);
+  const big=isSuper(v)||isVan(v);
+  if(isVan(v)&&d<3&&v.driver==null&&!canDrive(v))return network.playing?{run:vanPage,label:'Bodima van · For sale'}:undefined;
   if(v.towed)return d<2.9&&!v.riding?{run:()=>towPage(v),label:v.name+' · Towed · Fine '+cash(valleyRules.fine(v.num))}:undefined;
   if(big&&d<2.9&&v.driver==null&&!canDrive(v)&&ctrl.actor)return {run:()=>carPage(v),label:v.name+' · '+cash(valleyRules.prices[v.num])};
   if(d<2.14&&v.driver==null&&!canDrive(v)&&ctrl.actor)return {run:()=>navigate(valleyRules.dealer),label:v.name+' locked · Find Valley Motors'};
@@ -964,7 +966,7 @@ function run(model,lightData){
    }
    ctrl.outside=!inHouse(p.x,p.z);pitch=-.28;stop();landscapeUI();updateRoom(true);network.nudge();return
   }
-  if(meters(v.x,v.z)>(isSuper(v)?2.9:2.4))return;
+  if(meters(v.x,v.z)>(isSuper(v)||isVan(v)?2.95:2.4))return;
   if(v.towed)return towPage(v);
   const guest=v.driver!=null;if(!guest&&!canDrive(v))return show('Locked · Buy at Valley Motors');
   if(network.playing){seatRequest=true;network.send('board',v.num,+guest);show('Taking seat…');return}
@@ -1136,8 +1138,11 @@ function run(model,lightData){
    const q=beat.at(t*8+76);officer.yaw=q.h;officer.x=q.x;officer.z=q.z
   }
  }
- ctrl.sale=()=>{
-  const car=[officer,...patrols].find(a=>meters(a.x,a.z)<32&&clearPath(new V(a.x,land.surfaceAt(a.x,a.z)+1.4,a.z)));
+ // Street sales pass their size on; the server already knows about phone orders.
+ ctrl.sale=n=>{
+  const law=valleyRules.law,level=network.playing?valleyRules.heated(ctrl.crew?.heat?.v||0):0;if(n&&network.playing)network.send('heat_sale',n);
+  if(Math.random()<law.plain[level]){pursue(1);return show('Plain-clothes police! Get away',4)}
+  const car=[officer,...patrols].find(a=>meters(a.x,a.z)<law.sight[level]&&clearPath(new V(a.x,land.surfaceAt(a.x,a.z)+1.4,a.z)));
   if(car){if(!wanted)Object.assign(officer,{x:car.x,z:car.z,yaw:car.yaw});pursue(1)}
  };
  function tickWorld(dt){
@@ -1176,13 +1181,14 @@ function run(model,lightData){
   if(!paused)bank.data.hunger=max(0,bank.data.hunger-dt*(run?.115:.042));
   const hp=harm.get('a'+ctrl.actor.id)?.hp??4;
   weather=sin(t*.021)>.84&&Math.cos(t*.009)<.8;
-  const st=(wanted?'★'.repeat(wanted)+'  ':'')+(bank.data.cash<0?'DEBT  ':'')+'♥ '+hp*25+'   /   Food '+Math.round(bank.data.hunger)+'   /   Run '+Math.ceil(stamina)+(weather?'  ·  Rain':'');
+  const st=(wanted?'★'.repeat(wanted)+'  ':'')+(bank.data.cash<0?'DEBT  ':'')+'♥ '+hp*25+'   /   Food '+Math.round(bank.data.hunger)+'   /   Run '+Math.ceil(stamina)+(network.playing&&ctrl.crew?.heat?.v?'   /   Heat '+ctrl.crew.heat.v:'')+(weather?'  ·  Rain':'');
   const eq=ctrl.can>0&&shed.inside(p.x,p.z)?'Watering can   '+ctrl.can+' of 6':ctrl.riding?(ctrl.passenger?'Passenger · ':'')+land.bike.name+'   Fuel '+Math.ceil(land.bike.fuel)+'   Body '+Math.ceil(land.bike.condition):ctrl.weapon?valleyRules.guns[ctrl.weapon-1].name+'  ·  '+bank.data.ammo:'Backpack   I';
+  phoneTick();
   if($('vitals').textContent!==st)$('vitals').textContent=st;
   if($('gearKey').textContent!==eq)$('gearKey').textContent=eq;
-  $('vitals').classList.toggle('danger',!!wanted||hp<2)
+  $('vitals').classList.toggle('danger',!!wanted||hp<2||!!ctrl.crew?.heat?.raid)
  }
- const underRoof=()=>land.vault.inside(p.x,p.z)||land.premises.inside(p.x,p.z)||land.showroom.covered(p.x,p.z);
+ const underRoof=()=>land.vault.inside(p.x,p.z)||land.premises.inside(p.x,p.z)||land.showroom.covered(p.x,p.z)||land.empire.inside(p.x,p.z);
  function climate(){
   if(!weather||!ctrl.outside||campus()?.v>24||underRoof())return;
   const g=ink;g.save();g.strokeStyle='#ddf1ff70';g.fillStyle=t%13<.085?'#e5f3ffab':'#16304928';
@@ -1204,7 +1210,8 @@ function run(model,lightData){
   if(!ctrl.outside)row('Change outfit',valleyRules.outfits[d.outfit][0]+'  ›',wardrobe);
   row('Work & vehicles','Jobs, fares, garage  ›',workMenu);
   if(ctrl.riding&&!ctrl.passenger)row('Headlights',land.bike.lights?'On':'Off',()=>{toggle();backpack()});
-  if(network.playing)row('Crew',ctrl.crew?.mine?ctrl.crew.mine.name+' · '+cash(ctrl.crew.mine.money)+'  ›':ctrl.crew?.invites.length?'You are invited  ›':'Start one  ›',crewMenu);
+  if(network.playing&&ctrl.crew?.mine)row('Shared safe and workshop',cash(ctrl.crew.mine.money)+'  ›',crewMenu);
+  if(ctrl.crew?.phone)row('Phone orders',(ctrl.crew.phone.orders.length||'No')+' open  ›',phonePage);
   row('Wallet & bay contacts',bank.count()+' packs  ›',()=>market.open());
   if(delivery)row('Parcel for '+delivery.name,'Rs '+d.fare,()=>atlas());
   for(const [i,n] of Object.entries(d.items)){
@@ -1276,8 +1283,8 @@ function run(model,lightData){
  }
  let hire=null,inspectionActive=false,inspect=roadwork.inspection(),job=null;
  const locations=roadwork.checkpoints(land);
- const isSuper=v=>v.num>=valleyRules.supers;
- const canDrive=v=>valleyRules.canDrive(ctrl.actor?.id,v.num,bank.data?.owned);
+ const isSuper=v=>valleyRules.isSuper(v.num),isVan=v=>v.num===valleyRules.van;
+ const canDrive=v=>isVan(v)?!!ctrl.crew?.big?.van:valleyRules.canDrive(ctrl.actor?.id,v.num,bank.data?.owned);
  const cash=n=>'Rs '+n.toLocaleString('en-US');
  const nearest=points=>points.reduce((a,b)=>roadwork.distance(p,a)<roadwork.distance(p,b)?a:b);
  function navigate(goal){
@@ -1294,7 +1301,7 @@ function run(model,lightData){
  function sales(){
   const d=bank.data,row=menu('Valley Motors',cash(d.cash)+'  /  Car keys stay with your character. Track your purchase to collect it.');
   for(const [key,price] of Object.entries(valleyRules.prices)){
-   if(+key>=valleyRules.supers)continue;
+   if(isSuper({num:+key}))continue;
    const v=land.fleet[+key],owned=canDrive(v);
    row(v.name+' · '+v.kind,owned?'Track':cash(price),()=>{
     if(owned)return navigate(v);
@@ -1346,51 +1353,45 @@ function run(model,lightData){
  const after=fn=>setTimeout(()=>{if(panel.open&&menuMode==='kit')fn()},380);
  function fromCrew(e){
   const d=bank.data;
-  if(e.cash){bank.charge(e.back?'Returned':'Crew safe',e.cash);if(e.back)show('That did not go through. Your money is back.',3)}
-  if(e.pack!==undefined&&d.stock[e.pack]!==undefined){d.stock[e.pack]+=e.n;bank.save();if(e.back)show('The rack could not take that. You have it back.',3)}
-  if(e.invite)show('You are invited to join '+e.invite+' · I, Crew',5);
-  if(e.joined!==undefined)show(mate(e.joined)+' joined the crew',3);
-  if(e.picked!==undefined)show((e.picked===ctrl.actor.id?'Harvested ':mate(e.picked)+' harvested ')+e.n+' × '+valleyRules.packs[e.kind]+' · On the rack',4);
-  if(e.say)show(e.say,5);
+  if(e.cash){bank.charge(e.back?'Returned':'Shared safe',e.cash);if(e.back)show('That did not go through. Your money is back.',3)}
+  if(e.pack!==undefined&&d.stock[e.pack]!==undefined){d.stock[e.pack]+=e.n;bank.save();if(e.back)show(e.why||'The rack could not take that. You have it back.',3)}
+  phoneNote(e);heatNote(e);storyNote(e);
+  if(e.picked!==undefined)show((e.picked===ctrl.actor.id?'Harvested ':mate(e.picked)+' harvested ')+e.n+' × '+valleyRules.packs[e.kind]+' · On the shelves',4);
+  if(e.made!==undefined){if(e.fresh)tone(660,.3,.05,990);show((e.fresh?'New recipe! ':'')+e.n+' × '+valleyRules.packs[e.made]+' · Pack it at the bench',e.fresh?6:4)}
+  // News about a customer waits until the payment has been read.
+  if(e.say)setTimeout(()=>show(e.say,5),Math.max(0,paidAt+4000-performance.now()));
   market.sync();network.persist()
  }
  function crewMenu(){
   const c=crewNow();
-  if(!c){
-   const row=menu('Crew','Share money, stock and a workshop with friends.');
-   for(const i of ctrl.crew?.invites||[]){row('Join '+i.name,'Accept',()=>{send('crew_answer',i.id,1);after(crewMenu)});row('Say no to '+i.name,'Decline',()=>{send('crew_answer',i.id,0);after(crewMenu)})}
-   valleyRules.crewNames.forEach((name,i)=>{if(!ctrl.crew?.names.includes(name))row('Start '+name,'Create',()=>{send('crew_new',i);after(crewMenu)})});
-   return row('Back','‹',backpack)
-  }
-  const row=menu(c.name,'Safe '+cash(c.money)+'  /  '+c.members.length+(c.members.length===1?' member':' members'));
+  if(!c)return;
+  const row=menu('Shared safe and workshop','Safe '+cash(c.money)+'  /  Shared by everyone in the bodima.');
   if(!c.workshop){
    row('Goal · Rent the workshop',cash(min(c.money,work.price))+' of '+cash(work.price),()=>navigate({name:'Workshop',x:work.door[0]+1.2,z:work.door[1]}));
    row('Put in or take out money',cash(c.money)+'  ›',crewMoney)
   }else row(c.workshop.owed?'Workshop · Rent owed '+cash(c.workshop.owed*work.rent):'Workshop',Math.round(meters(work.x,work.z))+' m  ›',()=>navigate({name:'Workshop',x:work.door[0]+1.2,z:work.door[1]}));
-  for(const [slot,on] of c.members)row(mate(slot),on?'Online':'Away');
-  for(const id of ctrl.peers.keys())if(!c.members.some(m=>m[0]===id))row('Invite '+life.actors[id].name,'Invite',()=>{send('crew_invite',id);show('Invited '+life.actors[id].name)});
+  {const b=ctrl.crew.big;row('Clean money · Growth',cash(b.clean)+'  ›',growthPage);row('Story · '+valleyRules.story[b.chapter][0],valleyRules.story[b.chapter][1]+'  ›',storyPage)}
+  if(c.workshop)row('Helpers',ctrl.crew.staff.hired.length+' of '+valleyRules.staff.length+' hired  ›',staffPage);
   row('What happened lately','Open  ›',()=>{
-   const r=menu(c.name+' · Lately','');for(const l of c.log)r((l.slot===null?'':mate(l.slot)+' · ')+l.text,l.amount?(l.amount>0?'+':'−')+cash(abs(l.amount)):'');r('Back','‹',crewMenu)});
-  row('Leave the crew','Leave  ›',()=>{
-   const last=c.members.length===1,r=menu('Leave '+c.name+'?',last?'You are the last member. The money and stock come with you, and the workshop is given up.':'The money and stock stay with the crew.');
-   r('Leave','Confirm',()=>{send('crew_leave');panel.close();show('You left '+c.name)});r('Stay','‹',crewMenu)});
+   const r=menu('What happened lately','');for(const l of c.log)r((l.slot===null?'':mate(l.slot)+' · ')+l.text,l.amount?(l.amount>0?'+':'−')+cash(abs(l.amount)):'');r('Back','‹',crewMenu)});
   row('Back','‹',backpack)
  }
  function crewMoney(){
-  const c=crewNow(),d=bank.data;if(!c)return crewMenu();
-  const row=menu(c.name+' · Safe','In the safe '+cash(c.money)+'  /  You have '+cash(d.cash));
-  for(const n of [...new Set([500,2000,10000,d.cash])].filter(n=>n>0&&n<=d.cash))row(n===d.cash?'Put in everything':'Put in',cash(n),()=>{bank.charge('Crew safe',-n);send('crew_fund',n);market.sync();network.persist();tone(520,.12,.04,780);after(crewMoney)});
+  const c=crewNow(),d=bank.data;if(!c)return;
+  const row=menu('Shared safe','In the safe '+cash(c.money)+'  /  You have '+cash(d.cash));
+  for(const n of [...new Set([500,2000,10000,d.cash])].filter(n=>n>0&&n<=d.cash))row(n===d.cash?'Put in everything':'Put in',cash(n),()=>{bank.charge('Shared safe',-n);send('crew_fund',n);market.sync();network.persist();tone(520,.12,.04,780);after(crewMoney)});
   for(const n of [...new Set([500,2000,10000,c.money])].filter(n=>n>0&&n<=c.money))row(n===c.money?'Take out everything':'Take out',cash(n),()=>{send('crew_take',n);tone(392,.12,.04,300);after(crewMoney)});
   row('Back','‹',crewMenu)
  }
  function crewStock(){
   const c=crewNow(),d=bank.data;if(!c?.workshop)return;
-  const total=c.stock.reduce((a,b)=>a+b,0),row=menu('Storage rack',total+' of '+work.room+' packs  /  Everyone in the crew can use it.');
+  const total=c.stock.reduce((a,b)=>a+b,0),row=menu('Storage rack',total+' of '+work.room+' packs  /  Everyone in the bodima can use it.');
   valleyRules.packs.forEach((name,i)=>{
    const mine=d.stock[i],room=work.room-total;
    if(mine)row('Store '+name,min(mine,room)+' packs',room?()=>{const n=min(d.stock[i],room);if(n<1)return;d.stock[i]-=n;bank.save();send('crew_store',i,n);market.sync();network.persist();after(crewStock)}:null);
    if(c.stock[i]){const carry=max(0,bank.size()-bank.count());row('Take '+name+' · '+c.stock[i]+' stored',carry?min(carry,c.stock[i])+' packs':'Bag full',carry?()=>{send('crew_unstore',i,min(carry,c.stock[i]));after(crewStock)}:null)}
   });
+  if(ctrl.crew.big?.van)vanRows(row,c,crewStock);
   if(!total&&!bank.count())row('Nothing here yet','Buy packs from Gune');
   row('Close','×',()=>panel.close())
  }
@@ -1400,10 +1401,194 @@ function run(model,lightData){
   if(close(at.door,2.3)&&shed.shut)return {label:c?.workshop?'Rent owed '+cash(c.workshop.owed*work.rent)+' · Pay':'Workshop to let · '+cash(work.price),run:rentPage};
   if(!shed.inside(p.x,p.z)||shed.shut)return;
   if(close(at.barrel,1.35)&&(ctrl.can||0)<6)return {label:'Fill the watering can',run:()=>{ctrl.can=6;tone(210,.5,.05,340,'triangle');show('Watering can full · 6 pots',2)}};
-  if(close(at.bench,1.4)&&cos(yaw)>.2)return {label:'Work bench · Seeds and pots',run:benchPage};
+  if(close(at.bench,1.4)&&cos(yaw)>.2)return {label:c.workshop.loose.some(n=>n)?'Work bench · Pack '+c.workshop.loose.reduce((a,b)=>a+b,0)+' loose':'Work bench · Seeds and pots',run:benchPage};
+  if(close(at.cabinet,1.35)&&cos(yaw)>.2)return cabinetPrompt(c);
   const bed=gardenPrompt(c);if(bed)return bed;
-  if(close(at.safe,1.5))return {label:'Crew safe · '+cash(c.money),run:crewMoney};
+  if(close(at.safe,1.5))return {label:'Shared safe · '+cash(c.money),run:crewMoney};
   if(close(at.rack,1.7))return {label:'Storage rack · '+c.stock.reduce((a,b)=>a+b,0)+' packs',run:crewStock}
+ }
+ // ---- Phone orders. The server decides everything; this shows it and hands over.
+ const {customers:clients,places,phone:line}=valleyRules,placeOf=o=>({name:places[o.place][0],x:places[o.place][1],z:places[o.place][2]});
+ const timeAt=ms=>{const m=valleyRules.clockAt(valleyRules.secondsAt(valleyRules.time.start)+(ms-land.epoch)/1000),h=Math.floor(m/60);return (h%12||12)+':'+String(m%60).padStart(2,'0')+(h<12?' AM':' PM')};
+ const greeted=new Set();let handing=0,calls=-1,ringing=0,paidAt=-1e4;
+ function phonePage(){
+  const f=ctrl.crew?.phone;if(!ctrl.actor||custody)return;if(!network.playing||!f)return show('Phone orders work when you play online.');
+  const row=menu('Phone','Orders are shared. Whoever brings the packs is paid.');
+  {const b=ctrl.crew.big,s=valleyRules.story[b.chapter];row('Story · '+s[0],s[1]+'  ›',storyPage);if(b.contest)row('Trouble at '+growth.corners[b.contest.id].name,Math.max(0,Math.ceil((b.contest.until-serverNow())/1000))+' s  ›',()=>cornerPage(b.contest.id))}
+  for(const o of [...f.orders].sort((a,b)=>a.ok-b.ok||a.from-b.from))row((o.ok?'':'New · ')+clients[o.who].name+' · '+o.n+' × '+valleyRules.packs[o.kind]+' · '+places[o.place][0],cash(o.price)+'  ›',()=>orderPage(o.id));
+  if(!f.orders.length)row(f.quiet?'The phone is off':'No orders right now',f.quiet?'':'Wait for a call');
+  {const h=ctrl.crew.heat;row(h.raid&&!h.raid.done?'POLICE ARE COMING':'Police heat',valleyRules.law.names[valleyRules.heated(h.v)]+' · '+h.v+'  ›',heatPage)}
+  row('Customers',f.people.length+' of '+clients.length+'  ›',clientPage);
+  if(crewNow()?.workshop)row('Helpers',ctrl.crew.staff.hired.length+' hired  ›',staffPage);
+  row('Take new orders',f.quiet?'Off':'On',()=>{send('order_quiet',+!f.quiet);after(phonePage)});row('Close','×',()=>panel.close())
+ }
+ function orderPage(id){
+  const o=ctrl.crew?.phone?.orders.find(q=>q.id===id);if(!o)return phonePage();
+  const at=placeOf(o),have=bank.data.stock[o.kind],rack=crewNow()?.stock[o.kind]||0,now=serverNow(),row=menu(clients[o.who].name+' · '+cash(o.price),o.n+' × '+valleyRules.packs[o.kind]+'  /  '+at.name);
+  row('Waiting from '+timeAt(o.from)+' to '+timeAt(o.until),now<o.from?'In '+mins(o.from-now):mins(o.until-now)+' left');
+  row('Place · '+at.name,Math.round(meters(at.x,at.z))+' m');
+  row('In your bag '+have+' · On the rack '+rack,have>=o.n?'Ready':'Need '+(o.n-have)+' more');
+  if(o.ok)row('Show me the way','Track  ›',()=>navigate(at));
+  else{row('Take the order','Accept',()=>{send('order_yes',id);navigate(at);show(clients[o.who].name+' will be at '+at.name+' from '+timeAt(o.from)+' · Marked C',4)});row('Not this time','Decline',()=>{send('order_no',id);after(phonePage)})}
+  row('Back','‹',phonePage)
+ }
+ function clientPage(){
+  const f=ctrl.crew.phone,row=menu('Customers','Come early in their time to be liked more. Regulars bring friends.');
+  for(const [who,love,deals] of [...f.people].sort((a,b)=>b[1]-a[1]))row(clients[who].name+' · Likes '+valleyRules.packs[clients[who].likes],valleyRules.trust[valleyRules.regular(love)]+' · '+deals+(deals===1?' order':' orders'));
+  row('Back','‹',phonePage)
+ }
+ function clientPrompt(){
+  const o=network.playing&&!ctrl.riding&&ctrl.crew?.phone?.orders.find(q=>q.ok&&meters(places[q.place][1],places[q.place][2])<line.reach);if(!o)return;
+  const who=clients[o.who].name,now=serverNow(),have=bank.data.stock[o.kind],what=o.n+' × '+valleyRules.packs[o.kind],npc=land.customers.people[o.who];
+  if(now<o.from+500)return {label:who+' comes at '+timeAt(o.from)+' · '+mins(o.from-now),run(){}};
+  if(npc.knocked||npc.dead)return;
+  if(have<o.n)return {label:who+' wants '+what+' · You have '+have,run:()=>orderPage(o.id)};
+  return {label:handing===o.id?'Handing over…':'Give '+who+' '+what+' · +'+cash(o.price),run:()=>{
+   if(handing===o.id||bank.data.stock[o.kind]<o.n)return;
+   handing=o.id;bank.data.stock[o.kind]-=o.n;bank.save();send('order_give',o.id,o.kind*100+o.n);market.sync();network.persist()
+  }}
+ }
+ function phoneNote(e){
+  if(e.back)handing=0;
+  if(e.ring!==undefined){ringing=performance.now()+4200;for(let i=0;i<4;i++){tone(880,.13,.05,880,'sine',i*.62);tone(1175,.13,.05,1175,'sine',i*.62+.15)}show('Phone · '+clients[e.ring].name+' wants to order · Press O',5)}
+  if(e.dealt!==undefined)show(mate(e.dealt)+' served '+clients[e.who].name+' · '+cash(e.amount),3);
+  if(e.sold!==undefined){
+   const npc=land.customers.people[e.sold],rank=bank.deliver(clients[e.sold].name,e.kind,e.n,e.amount);handing=0;paidAt=performance.now();land.destination=null;ctrl.sale?.();
+   npc.talk(t,minOfDay);townLine={actor:npc,text:ambience.chat(npc),strength:1,until:t+3.65};
+   tone(594,.146,.049,725);tone(942,.18,.042,1192,'sine',.113);show(clients[e.sold].name+' paid '+cash(e.amount)+(e.quick?' · Glad you were quick':'')+(rank?' · Your rank is now '+rank:''),4)
+  }
+ }
+ function phoneTick(){
+  raidTick();
+  const f=network.playing&&ctrl.crew?.phone,open=f?f.orders:[],n=open.length;land.orders=open.filter(o=>o.ok);land.big=network.playing&&ctrl.crew?.big||null;land.dealers=(network.playing&&ctrl.crew?.staff?.hired||[]).map(h=>valleyRules.staff[h.id]).filter(q=>q.job==='sell').map(q=>q.at);
+  if(f&&calls<0&&land.big?.chapter===0)setTimeout(()=>show('A letter came for the boarding house · Press O to read the story',7),4000);
+  if(n!==calls&&(f||calls>=0)){calls=n;$('calls').hidden=!n;$('calls').textContent=n;lastMini=-1}
+  $('phone').classList.toggle('ringing',performance.now()<ringing);
+  const now=serverNow();for(const o of land.orders)if(now>=o.from&&!greeted.has(o.id)){greeted.add(o.id);show(clients[o.who].name+' is waiting at '+places[o.place][0],4)}
+ }
+ // ---- Helpers. Hired for the whole bodima and paid out of the shared safe.
+ const {staff:hands,crewing}=valleyRules,pct=v=>Math.round(v*100)+'%',hiredOne=i=>ctrl.crew?.staff?.hired.find(h=>h.id===i);
+ const REASONS={rest:'Resting',locked:'Rent is owed',pay:'Safe is too low',shelf:'Shelves are full',rack:'Rack is full',stock:'Nothing to sell',wait:'Waiting for work',held:'Arrested'};
+ const helperDoing=i=>{const h=hiredOne(i);return !h?'':h.why?REASONS[h.why]:{water:'Watering',pick:'Harvesting',plant:'Planting',pack:'Packing',sell:'Selling',wash:'Washing cash'}[h.act]||'Starting'};
+ function staffPage(){
+  const c=crewNow(),s=ctrl.crew?.staff;if(!c?.workshop||!s)return;
+  const row=menu('Helpers','In the shared safe '+cash(c.money)+'  /  They leave '+cash(work.rent)+' for the rent.');
+  hands.forEach((q,i)=>{const h=hiredOne(i),what=q.title+(q.at?' · '+q.at[0]:'');row(q.name+' · '+what,h?helperDoing(i)+'  ›':q.job==='wash'&&!ctrl.crew.big.machines?'Needs the laundry':s.orders<q.need?'After '+q.need+' orders':'Hire '+cash(q.fee)+'  ›',h||s.orders>=q.need&&(q.job!=='wash'||ctrl.crew.big.machines)?()=>helperPage(i):null)});
+  row('Back','‹',crewMenu)
+ }
+ function helperPage(i){
+  const q=hands[i],h=hiredOne(i),c=crewNow(),s=ctrl.crew.staff,packs=valleyRules.packs;if(!c?.workshop)return;
+  const about={grow:'Waters, harvests and plants again. Paid '+pct(q.share)+' of the street price of each harvest.',pack:'Packs loose goods and buys pouches. Paid '+pct(q.share)+' of the street price of each pack.',sell:'Sells packs from the rack'+(q.rate>1?' for '+pct(q.rate-1)+' more than the street':'')+'. Keeps '+pct(q.share)+' and puts the rest in the safe.',wash:'Fills the machines and keeps '+cash(crewing.purse)+' in the safe for everything else. Paid '+pct(q.share)+' of what is washed.'}[q.job];
+  const row=menu(q.name+' · '+q.title,about),redo=()=>after(()=>helperPage(i));
+  if(!h){row('Hire '+q.name,cash(q.fee),c.money>=q.fee?()=>{send('staff_hire',i);tone(640,.2,.06,1080);redo()}:null);if(c.money<q.fee)row('Not enough in the safe','Put money in  ›',crewMoney);return row('Back','‹',staffPage)}
+  row('Right now',helperDoing(i));
+  if(h.held>serverNow())row('Pay bail · Or free in '+mins(h.held-serverNow()),cash(valleyRules.law.bail),c.money>=valleyRules.law.bail?()=>{send('heat_bail',i);redo()}:null);
+  if(q.job==='wash')row('Washed',cash(h.brought));else row({grow:'Harvested',pack:'Packed',sell:'Sold'}[q.job],h.made+(q.job==='grow'?'':h.made===1?' pack':' packs'));if(q.job==='sell')row('Put in the safe',cash(h.brought));row(q.job==='sell'?'Kept as share':'Paid so far',cash(h.paid));
+  if(q.job==='grow')row('Plants',h.set<3?packs[h.set]:'Nothing new',()=>{send('staff_set',i,(h.set+1)%4);redo()});
+  if(q.job==='pack')row('Packs',h.set?'Only mixes':'Everything',()=>{send('staff_set',i,1-h.set);redo()});
+  if(q.job==='sell'){row('Keep on the rack for us',s.keep+' of each',()=>{const k=crewing.keeps;send('staff_keep',k[(k.indexOf(s.keep)+1)%k.length]);redo()});row('Show me the way',Math.round(meters(q.at[1],q.at[2]))+' m  ›',()=>navigate({name:q.name,x:q.at[1],z:q.at[2]}))}
+  row(h.on?'Take a break':'Back to work',h.on?'Pause':'Start',()=>{send('staff_rest',i,+h.on);redo()});
+  row('Let '+q.name+' go','Leave  ›',()=>{const r=menu('Let '+q.name+' go?','Hiring again costs '+cash(q.fee)+'.');r('Let go','Confirm',()=>{send('staff_fire',i);after(staffPage)});r('Keep','‹',()=>helperPage(i))});
+  row('Back','‹',staffPage)
+ }
+ // ---- Police heat. Shared, like everything else.
+ function heatPage(){
+  const h=ctrl.crew?.heat,c=crewNow(),law=valleyRules.law;if(!h||!c)return;
+  const level=valleyRules.heated(h.v),now=serverNow(),row=menu('Police heat · '+law.names[level],h.v+' of 100  /  Sales raise it, time lowers it.');
+  if(h.raid&&!h.raid.done){row('They reach the workshop in',Math.max(0,Math.ceil((h.raid.at-now)/1000))+' s');row('They take half of what they find','Hide it');row('Show me the workshop',Math.round(meters(work.x,work.z))+' m  ›',()=>navigate({name:'Workshop',x:work.door[0]+1.2,z:work.door[1]}))}
+  row('Call the lawyer · Heat −'+law.help,h.lawyer>now?'Again in '+mins(h.lawyer-now):cash(law.fee),h.lawyer<=now&&h.v>0&&c.money>=law.fee?()=>{send('heat_lawyer');after(heatPage)}:null);
+  row(level<1?'The police are not looking at you':level<2?'Patrols watch from further away':level<3?'Dealers may be arrested':'Anyone may be watching you sell',level<1?'':'Now');
+  row('At '+law.raid+' they search the workshop',level<3?'':'Close');row('Stop selling for 2 minutes','Cools twice as fast');row('Back','‹',phonePage)
+ }
+ let raidSaid=0;
+ function heatNote(e){
+  if(e.heat)show(['','The police have noticed you · Press O to see the heat','The police are watching · Dealers may be arrested','The police are close · Stop selling, or they will search the workshop'][e.heat],5);
+  if(e.raid){tone(560,.5,.06,895);tone(895,.5,.06,560,'sine',.5);show('POLICE ARE COMING to the workshop! Take the packs out, or call the lawyer · Press O',6)}
+  if(e.raided!==undefined){show(e.raided+e.loose?'Police took '+e.raided+' packs and '+e.loose+' loose goods':'The police found nothing. They look disappointed.',6);if(e.busted&&!custody)setTimeout(()=>{if(!custody){Object.assign(officer,{x:40.8,z:5.6,yaw:0});pursue(1)}},4500)}
+ }
+ function raidTick(){
+  const r=network.playing&&ctrl.crew?.heat?.raid;if(!r||r.done){raidSaid=0;return}
+  const s=Math.ceil((r.at-serverNow())/1000);for(const n of [60,30,14])if(s<=n&&(!raidSaid||raidSaid>n)){raidSaid=n;show(n>14?'Police reach the workshop in '+s+' s':'The police are at the workshop!',3);if(n<60){tone(560,.4,.04,895);tone(895,.4,.04,560,'sine',.4)}break}
+ }
+ // ---- Growth and the story. Only clean money buys these, and it is shared too.
+ const growth=valleyRules.big,bigNow=()=>network.playing?ctrl.crew?.big:null,add=a=>a.reduce((x,y)=>x+y,0),vanNear=q=>{const v=land.fleet[valleyRules.van];return !v.towed&&v.driver==null&&Math.hypot(v.x-q.x,v.z-q.z)<=growth.van.near};
+ function storyPage(){
+  const b=bigNow();if(!b)return;const [title,goal,text]=valleyRules.story[b.chapter],last=b.chapter===valleyRules.story.length-1,row=menu((last?'The end · ':'Chapter '+(b.chapter+1)+' · ')+title,text);
+  if(!last)row('Now · '+goal,storyProgress(b));
+  if(b.chapter>=8&&!last){
+   for(const n of [...new Set([10000,50000,Math.min(b.clean,b.debt)])].filter(n=>n>0&&n<=b.clean&&n<=b.debt).sort((x,y)=>x-y))row(n===b.debt?'Pay everything that is left':'Pay the Mudalali',cash(n),()=>{send('big_debt',n);tone(440,.2,.05,660);after(storyPage)});
+   row('Still owed',cash(b.debt))
+  }
+  if(last){const c=crewNow();row('Washed in all',cash(b.washed));row('Orders delivered',String(ctrl.crew.staff.orders));row('Corners in the city',b.corners.length+' of '+growth.corners.length);row('In the shared safe',cash(c.money));row('Keep playing for as long as you like','')}
+  for(let i=b.chapter-1;i>=0;i--)row(valleyRules.story[i][0],'✓ '+valleyRules.story[i][1]);
+  row('Back','‹',phonePage)
+ }
+ function storyProgress(b){
+  const c=crewNow(),s=ctrl.crew.staff;
+  return [cash(min(c.money,work.price))+' of '+cash(work.price),'',s.orders+' of 3',s.hired.length+' of 2',cash(min(b.washed,10000))+' of '+cash(10000),cash(min(b.clean,growth.van.price))+' of '+cash(growth.van.price),cash(min(b.clean,growth.store.price))+' of '+cash(growth.store.price),b.corners.length+' of 3',cash(growth.debt-b.debt)+' of '+cash(growth.debt)][b.chapter]||''
+ }
+ function growthPage(){
+  const b=bigNow(),c=crewNow();if(!b||!c)return;const row=menu('Clean money · '+cash(b.clean),'Cash goes into the laundry and comes out clean, less '+Math.round((1-growth.laundry.keep)*100)+'%.');
+  const go=q=>()=>navigate({name:q.name,x:q.x,z:q.z+(q.d||0)/2+1});
+  row('Laundry',b.machines?b.machines.filter(Boolean).length+' of '+b.machines.length+' running  ›':cash(growth.laundry.price)+' cash  ›',go(growth.laundry));
+  row('Van',b.van?add(b.cargo)+' of '+growth.van.hold+' packs  ›':cash(growth.van.price)+' clean  ›',vanPage);
+  row('Warehouse',b.store?add(b.store)+' of '+growth.store.hold+' packs  ›':cash(growth.store.price)+' clean  ›',go(growth.store));
+  growth.corners.forEach((q,i)=>{const own=b.corners.find(k=>k.id===i);row(q.name,b.contest?.id===i?'TROUBLE  ›':own?(own.empty?'Nothing to sell':'Yours · '+cash(own.brought))+'  ›':cash(valleyRules.cornerPrice(i,b.lost))+' clean  ›',()=>cornerPage(i))});
+  row('Back','‹',crewMenu)
+ }
+ // Load at the workshop, unload at the warehouse, or back on the rack.
+ function vanRows(row,c,again){
+  const b=bigNow(),room=growth.van.hold-add(b.cargo),near=vanNear(work);
+  if(!near)return row('Bodima van','Park it by the door to load');
+  valleyRules.packs.forEach((name,i)=>{const n=min(c.stock[i],room);if(c.stock[i])row('Load the van · '+name,n?n+' packs':'Van full',n?()=>{send('big_load',i,n);tone(220,.12,.05,170,'triangle');after(again)}:null)});
+  if(add(b.cargo))row('Unload the van to the rack',add(b.cargo)+' packs',()=>{send('big_unload');tone(170,.12,.05,220,'triangle');after(again)})
+ }
+ function vanPage(){
+  const b=bigNow(),v=land.fleet[valleyRules.van];if(!b)return;const row=menu('Bodima van',b.van?'Carries '+growth.van.hold+' packs  /  Anyone can drive it.':'Carries '+growth.van.hold+' packs from the workshop to the city. Everyone may drive it.');
+  if(!b.van){row('Buy it with clean money',cash(growth.van.price),b.clean>=growth.van.price?()=>{send('big_van');tone(640,.2,.06,1080);after(vanPage)}:null);row('You have',cash(b.clean)+' clean')}
+  else{b.cargo.forEach((n,i)=>{if(n)row(valleyRules.packs[i],n+' packs')});if(!add(b.cargo))row('It is empty','Load it at the rack')}
+  row(v.towed?'Towed · See the yard':'Where is it',Math.round(meters(v.x,v.z))+' m  ›',()=>v.towed?towPage(v):navigate(v));row('Back','‹',growthPage)
+ }
+ function laundryPage(){
+  const b=bigNow(),c=crewNow(),L=growth.laundry;if(!b)return;const free=b.machines?.filter(m=>!m).length||0,row=menu(L.name,b.machines?'Clean '+cash(b.clean)+'  /  In the safe '+cash(c.money):'Put cash in, take clean money out.');
+  if(!b.machines){row('Buy the laundry',cash(L.price)+' cash',c.money>=L.price?()=>{send('big_laundry');tone(640,.2,.06,1080);after(laundryPage)}:null);row('In the shared safe',cash(c.money));return row('Close','×',()=>panel.close())}
+  const most=min(c.money,free*L.load);for(const n of [...new Set([min(L.load,most),most])].filter(n=>n>=L.least))row(n===most&&n>L.load?'Fill every free machine':'Wash cash',cash(n),()=>{send('big_wash',n);tone(150,.5,.05,190,'triangle');after(laundryPage)});
+  if(!free)row('Every machine is running','');else if(most<L.least)row('Not enough cash in the safe','From '+cash(L.least));
+  b.machines.forEach((m,i)=>row('Machine '+(i+1),m?cash(m.n)+' · '+mins(clamp(m.at+L.time-serverNow(),1000,L.time)):'Free'));
+  if(b.machines.length<L.most)row('Another machine',cash(L.machine)+' cash',c.money>=L.machine?()=>{send('big_machine');after(laundryPage)}:null);
+  row('Close','×',()=>panel.close())
+ }
+ function storePage(){
+  const b=bigNow(),H=growth.store;if(!b)return;const row=menu(H.name,b.store?add(b.store)+' of '+H.hold+' packs  /  Supplies your corners.':'Room for '+H.hold+' packs. The police do not know about it.');
+  if(!b.store){row('Buy it with clean money',cash(H.price),b.clean>=H.price?()=>{send('big_store');tone(640,.2,.06,1080);after(storePage)}:null);row('You have',cash(b.clean)+' clean');return row('Close','×',()=>panel.close())}
+  if(b.van)row(vanNear(H)?'Unload the van':'Van · Park it outside',add(b.cargo)+' packs',vanNear(H)&&add(b.cargo)?()=>{send('big_unload');tone(170,.12,.05,220,'triangle');after(storePage)}:null);
+  b.store.forEach((n,i)=>{if(n){const carry=max(0,bank.size()-bank.count());row('Take '+valleyRules.packs[i]+' · '+n+' stored',carry?min(carry,n)+' packs':'Bag full',carry?()=>{send('big_carry',i,min(carry,n));after(storePage)}:null)}});
+  row('Close','×',()=>panel.close())
+ }
+ function cornerPage(i){
+  const b=bigNow(),q=growth.corners[i];if(!b)return;const own=b.corners.find(k=>k.id===i),hot=b.contest?.id===i,near=meters(q.x,q.z)<6,price=valleyRules.cornerPrice(i,b.lost);
+  const row=menu(q.name,own?q.seller+' sells here for '+pct(q.rate-1)+' more than the street, and keeps '+pct(growth.share)+'.':'The Mudalali’s corner. Packs sell for '+pct(q.rate-1)+' more here.');
+  if(hot)row(near?'Stand your ground':'His men are here · '+Math.max(0,Math.ceil((b.contest.until-serverNow())/1000))+' s',near?'Send them away':'Be there',near?()=>{send('big_stand',i);tone(120,.3,.07,90,'triangle');panel.close()}:null);
+  if(own){row('Sold',own.sold+' packs');row('Put in the safe',cash(own.brought));if(own.empty)row('The warehouse is empty','Bring the van')}
+  else{
+   row('Take over',cash(price)+' clean',near&&b.store&&b.clean>=price&&add(b.store)>=growth.samples?()=>{send('big_corner',i);tone(640,.2,.06,1080);after(()=>cornerPage(i))}:null);
+   row('You need','');row('· the warehouse, with '+growth.samples+' packs to give away',b.store?add(b.store)+' packs':'Not yet');row('· clean money',cash(b.clean));if(!near)row('· to be there yourself',Math.round(meters(q.x,q.z))+' m')
+  }
+  if(!near)row('Show me the way',Math.round(meters(q.x,q.z))+' m  ›',()=>navigate(q));row('Back','‹',growthPage)
+ }
+ function empirePrompt(){
+  const b=bigNow();if(!b||ctrl.riding)return;const L=growth.laundry,H=growth.store;
+  if(meters(L.x,L.z)<7){
+   if(!b.machines&&meters(L.x,L.z+3)<3.2)return {label:'Sudu Laundry · For sale',run:laundryPage};
+   if(b.machines&&abs(p.x-L.x+.75)<3.3&&p.z<L.z+.6&&p.z>L.z-3.4)return {label:'Washing machines · '+b.machines.filter(Boolean).length+' of '+b.machines.length+' running',run:laundryPage}
+  }
+  if(abs(p.x-H.x)<7&&p.z>H.z-5&&p.z<H.z+(b.store?5.4:8))return {label:b.store?'Warehouse · '+add(b.store)+' packs':'Warehouse · For sale',run:storePage}
+ }
+ function storyNote(e){
+  if(e.chapter!==undefined){const [title,goal]=valleyRules.story[e.chapter];for(const [i,f] of [523,659,784].entries())tone(f,.22,.05,f,'sine',i*.13);setTimeout(()=>show('Chapter '+(e.chapter+1)+' · '+title+' — '+goal,6),4500)}
+  if(e.ending){for(const [i,f] of [523,659,784,1047,784,1047].entries())tone(f,.4,.06,f,'sine',i*.2);setTimeout(()=>{if(!custody&&!ctrl.riding)storyPage();else show('The boarding house is yours! Press O for the story',8)},1200)}
+  if(e.trouble!==undefined){tone(196,.4,.06,150,'triangle');show('The Mudalali’s men are at '+growth.corners[e.trouble].name+'! Be there within 4 minutes, or lose it',6)}
+  if(e.stood!==undefined)show((e.stood===ctrl.actor.id?'You kept ':mate(e.stood)+' kept ')+growth.corners[e.corner].name,4)
  }
  // ---- Growing. Anyone in the crew can do any part of it.
  const serverNow=()=>(land.epoch||0)+t*1000,mins=ms=>ms>90000?Math.ceil(ms/60000)+' min':Math.max(1,Math.ceil(ms/1000))+' s';
@@ -1417,7 +1602,7 @@ function run(model,lightData){
    return {label:have.length?name+' · Plant'+(have.length===1?' '+valleyRules.packs[have[0]]:''):name+' · Empty · Seeds are at the bench',run:()=>{if(have.length===1)plantIn(best,have[0]);else if(have.length)plantPage(best);else benchPage()}}
   }
   const now=serverNow(),q=valleyRules.plant(pot,now),what=valleyRules.packs[pot.kind];
-  if(q.ripe)return {label:'Harvest '+what+' · '+valleyRules.harvest(pot,now)+' packs',run:()=>{send('crew_pick',best);tone(440,.18,.05,740)}};
+  if(q.ripe)return {label:'Harvest '+what+' · '+valleyRules.harvest(pot,now),run:()=>{send('crew_pick',best);tone(440,.18,.05,740)}};
   const wet=Math.round(q.water/valleyRules.water*100);
   if(wet<80&&ctrl.can>0)return {label:'Water '+what+' · Soil '+wet+'%',run:()=>{ctrl.can--;send('crew_water',best);shed.water(best,t);tone(620,.4,.03,380,'sine');tone(840,.3,.02,520,'sine',.1);if(!ctrl.can)show('The can is empty · Fill it at the barrel',2.5)}};
   return {label:wet<25?what+' is thirsty · Fill the can at the barrel':what+' · '+Math.floor(q.part*100)+'% · '+mins(q.left)+' of growing left',run:()=>show(what+' · '+Math.floor(q.part*100)+'% grown · Soil '+wet+'%',3)}
@@ -1428,30 +1613,63 @@ function run(model,lightData){
   c.workshop.seeds.forEach((n,k)=>{if(n)row(valleyRules.packs[k]+' · '+n+(n===1?' seed':' seeds'),valleyRules.strains[k].minutes+' min',()=>{panel.close();plantIn(i,k)})});
   row('Close','×',()=>panel.close())
  }
+ // ---- Mixing. Every stir saves twelve seconds, so friends get it done faster.
+ let stirAt=0;
+ function cabinetPrompt(c){
+  const m=c.workshop.mixer;if(!m)return {label:'Mixing cabinet',run:mixPage};
+  const now=serverNow(),q=valleyRules.mixed(m,now),id=valleyRules.blend(m.plant,m.add),name=c.known.includes(id)?valleyRules.packs[id]:'Something new';
+  if(q.done)return {label:'Take out '+m.n+' × '+name,run:()=>{send('crew_empty');tone(440,.18,.05,660)}};
+  const ready=performance.now()-stirAt>=valleyRules.mixing.rest;
+  return {label:(ready?'Stir':'Stirring…')+' · '+name+' · '+Math.floor(q.part*100)+'%',run:()=>{if(performance.now()-stirAt<valleyRules.mixing.rest)return;stirAt=performance.now();send('crew_stir');tone(170,.35,.04,120,'triangle');tone(210,.3,.03,150,'triangle',.18)}}
+ }
+ function mixPage(plant=-1){
+  const c=crewNow(),w=c?.workshop;if(!w)return;
+  const {strains,ingredients,mixing,packs,blend}=valleyRules;
+  if(plant<0){
+   const row=menu('Mixing cabinet','Mix a plant with an ingredient to sell it for more.');let any=false;
+   strains.forEach((s,i)=>{if(w.loose[i]){any=true;row(packs[i],w.loose[i]+' loose  ›',()=>mixPage(i))}});
+   if(!any)row('You need loose Moon Mint, Sun Drop or Orchid','Grow some first');
+   row('Recipes found',c.known.length+' of '+strains.length*ingredients.length+'  ›',recipesPage);return row('Close','×',()=>panel.close())
+  }
+  const n=min(w.loose[plant],mixing.most),row=menu('Mix '+n+' × '+packs[plant],'Paid from the shared safe  /  '+cash(c.money));
+  ingredients.forEach((g,i)=>{
+   const id=blend(plant,i),cost=Math.ceil(n/2)*g.cost;
+   row(g.name+' · '+(c.known.includes(id)?packs[id]+' · +'+cash(valleyRules.extra[plant][i])+' a pack':'Try it and see'),cash(cost),c.money>=cost&&n?()=>{send('crew_mix',plant,i*10+n);panel.close();tone(230,.4,.05,310,'triangle');show('Mixing · Stir it to finish sooner',3)}:null)
+  });
+  row('Back','‹',()=>mixPage())
+ }
+ function recipesPage(){
+  const c=crewNow(),{packs,ingredients,strains,blend,extra}=valleyRules,row=menu('Recipes',c.known.length+' found. Mix to find the rest.');
+  strains.forEach((s,p)=>ingredients.forEach((g,i)=>{const id=blend(p,i),known=c.known.includes(id);row(packs[p]+' + '+g.name,known?packs[id]+' · +'+cash(extra[p][i]):'?')}));
+  row('Back','‹',()=>mixPage())
+ }
  function benchPage(){
   const c=crewNow(),w=c?.workshop;if(!w)return;
-  const row=menu('Work bench','Paid from the crew safe  /  '+cash(c.money));
-  valleyRules.packs.forEach((name,i)=>{
-   const s=valleyRules.strains[i];
+  const row=menu('Work bench','Pouches '+w.pouches+'  /  Rack '+c.stock.reduce((a,b)=>a+b,0)+' of '+work.room+'  /  Safe '+cash(c.money)),room=work.room-c.stock.reduce((a,b)=>a+b,0);
+  // Packing: loose goods and pouches in, packs for the rack out.
+  w.loose.forEach((n,i)=>{const can=min(n,w.pouches,room);if(n)row('Pack '+valleyRules.packs[i]+' · '+n+' loose',can?can+(can===1?' pack':' packs'):room?'No pouches':'Rack full',can?()=>{send('crew_pack',i,can);tone(360,.08,.05,300,'triangle');tone(420,.08,.05,340,'triangle',.12);after(benchPage)}:null)});
+  row('Pouches × 20 · You have '+w.pouches,cash(valleyRules.pouch*20),c.money>=valleyRules.pouch*20?()=>{send('crew_pouches',20);tone(520,.1,.04,700);after(benchPage)}:null);
+  valleyRules.strains.forEach((s,i)=>{
+   const name=valleyRules.packs[i];
    for(const n of [1,w.pots.length])row(name+' seed'+(n>1?'s × '+n:'')+(n===1?' · You have '+w.seeds[i]:''),cash(s.seed*n),c.money>=s.seed*n?()=>{send('crew_seeds',i,n);tone(520,.1,.04,700);after(benchPage)}:null)
   });
   if(w.pots.length<work.most)row('Another pot · '+w.pots.length+' of '+work.most,cash(work.pot),c.money>=work.pot?()=>{send('crew_pot');tone(300,.2,.05,220,'triangle');after(benchPage)}:null);
   row('How it works','Open  ›',()=>{
    const r=menu('Growing','Plants grow while you are away, as long as the soil is wet.');
-   r('1 · Plant a seed','In any empty pot');r('2 · Water it','A full pot lasts '+valleyRules.water/60000+' min');r('3 · Harvest','Packs go on the rack');
-   valleyRules.packs.forEach((name,i)=>{const s=valleyRules.strains[i];r(name,s.minutes+' min · '+s.yield+' to '+(s.yield+1)+' packs')});r('Never dry for over a minute','1 pack more');r('Back','‹',benchPage)});
+   r('1 · Plant a seed','In any empty pot');r('2 · Water it','A full pot lasts '+valleyRules.water/60000+' min');r('3 · Harvest','It goes on the shelves, loose');r('4 · Mix it, if you like','In the white cabinet');r('5 · Pack it here','One pouch for each pack');
+   valleyRules.strains.forEach((s,i)=>{r(valleyRules.packs[i],s.minutes+' min · '+s.yield+' to '+(s.yield+1))});r('Never dry for over a minute','1 more');r('Back','‹',benchPage)});
   row('Close','×',()=>panel.close())
  }
  function rentPage(){
-  const c=crewNow(),row=menu('Workshop','A room for the crew, with a safe and a storage rack.');
-  if(!c)return row('You need a crew first','Crew  ›',crewMenu);
+  const c=crewNow(),row=menu('Workshop','A room for the whole bodima, with a safe and a storage rack.');
+  if(!c)return;
   if(c.workshop){
    const due=c.workshop.owed*work.rent;row('Pay the rent owed',cash(due),c.money>=due?()=>{send('crew_settle');panel.close();show('Rent paid. The door is open.')}:null);
    if(c.money<due)row('Not enough in the safe','Put money in  ›',crewMoney);return
   }
-  row('Rent it from the crew safe',cash(work.price),c.money>=work.price?()=>{send('crew_rent');panel.close();tone(640,.2,.06,1080);show('The workshop is yours · Rent '+cash(work.rent)+' a day',4)}:null);
-  row('In the crew safe',cash(c.money)+'  ›',crewMoney);
-  $('kitInfo').textContent='Then '+cash(work.rent)+' each game day, taken from the safe while someone in the crew is playing.'
+  row('Rent it from the shared safe',cash(work.price),c.money>=work.price?()=>{send('crew_rent');panel.close();tone(640,.2,.06,1080);show('The workshop is yours · Rent '+cash(work.rent)+' a day',4)}:null);
+  row('In the shared safe',cash(c.money)+'  ›',crewMoney);
+  $('kitInfo').textContent='Then '+cash(work.rent)+' each game day, taken from the safe while someone is playing.'
  }
  // ---- Supercars. Each has its own page; every skin comes free with the car.
  const kmh=v=>Math.round(valleyRules.tune[v.num][0]*3.6),wearing=v=>valleyRules.paints[v.skin||0][0];
@@ -1516,6 +1734,7 @@ function run(model,lightData){
   }
   row('Valley Motors','Find showroom',()=>navigate(valleyRules.dealer));
   row('Valley Supercars','Find showroom',()=>navigate(valleyRules.showroom));
+  if(network.playing&&ctrl.crew?.big?.van){const v=land.fleet[valleyRules.van];row('Bodima van'+(v.towed?' · Towed':''),v.towed?'Fine '+cash(valleyRules.fine(v.num))+'  ›':Math.round(meters(v.x,v.z))+' m  ›',()=>v.towed?towPage(v):navigate(v))}
   row('Nearest available bike','Track',()=>{const v=availableBike();if(v)navigate(v);else show('All bikes are in use.')});
   for(const num of bank.data.owned){
    const v=land.fleet[num];if(v.towed){row(v.name+' · Towed','Fine '+cash(valleyRules.fine(num))+'  ›',()=>towPage(v));continue}
@@ -1605,6 +1824,8 @@ function run(model,lightData){
   if(atKeeper())return {label:'Loku Hamuduruwo · Free weapons & skins',run:()=>{
    land.vault.monk.talk(t,minOfDay);townLine={actor:land.vault.monk,text:'නොමිලේ. අරගෙන යන්න.',strength:1,until:t+3.65};storeroom()
   }};
+  const order=clientPrompt();if(order)return order;
+  const place=empirePrompt();if(place)return place;
   const shed=workshopPrompt();if(shed)return shed;
   if(roadwork.distance(p,valleyRules.dealer)<2.8)return {label:'Valley Motors · Buy vehicles',run:sales};
   if(!ctrl.riding&&atShowroom())return {label:'Nuwan · Valley Supercars',run:showroom};
@@ -1626,7 +1847,7 @@ function run(model,lightData){
    }}
   }
  }
- $('gearKey').onclick=backpack;$('wallet').onclick=backpack;
+ $('phone').onclick=()=>phonePage();$('gearKey').onclick=backpack;$('wallet').onclick=backpack;
  $('continueGame').onclick=loadSolo;
  function leaveValley(){
   if(!outdoors())return;
@@ -1724,6 +1945,8 @@ function run(model,lightData){
    let x=n.x-p.x,z=n.z-p.z,d=Math.hypot(x,z);
    if(d<best&&(x*dir.x+z*dir.z>.52*d||d<.85)){npc=n;best=d}
   }
+  if(npc?.corner!==undefined)return {label:npc.rival?'Talk to the Mudalali’s man':'Talk to '+npc.name,run:()=>cornerPage(npc.corner)};
+  if(npc?.staff!==undefined)return {label:'Talk to '+npc.name+' · '+helperDoing(npc.staff),run:()=>helperPage(npc.staff)};
   if(npc)return {npc,label:'Talk to '+npc.name};
   return null
  }

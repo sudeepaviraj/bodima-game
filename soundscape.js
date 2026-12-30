@@ -13,7 +13,7 @@ function valleySound(){
   return street[seed%street.length]
  }
  function chat(n){
-  const lines=n.student?recorded.slice(3,7):n.role==='monk'?['තෙරුවන් සරණයි!','විහාරයට ඇවිත් යන්න.']:n.vendor?[recorded[8],'මොනවද ඕනේ මහත්තයා?']:[...street,...recorded.slice(7)];
+  const lines=n.client!==undefined?['ස්තූතියි මචං!','නියමයි! ආයෙත් කතා කරන්නම්.','හරියටම වෙලාවට ආවා.','යාළුවොන්ටත් කියන්නම්.']:n.student?recorded.slice(3,7):n.role==='monk'?['තෙරුවන් සරණයි!','විහාරයට ඇවිත් යන්න.']:n.vendor?[recorded[8],'මොනවද ඕනේ මහත්තයා?']:[...street,...recorded.slice(7)];
   n.turn=(n.turn??Math.floor(Math.random()*lines.length))+1;
   return lines[n.turn%lines.length]
  }

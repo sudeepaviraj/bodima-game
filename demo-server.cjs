@@ -69,7 +69,7 @@ const server=http.createServer((req,res)=>{
   if(name.slice(1).includes('/')||!['.html','.js','.css','.svg','.jpg','.bin','.wav'].includes(path.extname(file))||name.split('/').some(part=>part.startsWith('.'))){res.writeHead(404).end('Not found');return}
   fs.readFile(file,(err,data)=>{
     if(err){res.writeHead(404).end('Not found');return}
-    res.writeHead(200,{'Content-Type':types[path.extname(file)] || 'application/octet-stream','Cache-Control':/^\/(materials-\w+\.jpg|(vehicles|supercars|props|buildings)(-\w+\.jpg|\.bin))$/.test(name)?'public, max-age=604800':'no-store'});res.end(data)
+    res.writeHead(200,{'Content-Type':types[path.extname(file)] || 'application/octet-stream','Cache-Control':/^\/(materials-\w+\.jpg|(vehicles|supercars|props|scenery|buildings)(-\w+\.jpg|\.bin))$/.test(name)?'public, max-age=604800':'no-store'});res.end(data)
   });
 });
 server.on('upgrade',(req,socket,head)=>{

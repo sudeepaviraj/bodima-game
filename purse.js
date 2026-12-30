@@ -6,11 +6,14 @@ function makeWallet(storage,spots){
   {name:'Sun Drop',cost:310,color:'#ffbc63',unlock:2},
   {name:'Orchid',cost:460,color:'#d8a4ff',unlock:5}
  ];
+ const shop0=typeof module!=='undefined'?require('./rules.js'):valleyRules,plain=[80,130,205];
+ // What the crew mixes can be sold, but Gune never has it. Cost is what it takes to make.
+ shop0.packs.slice(3).forEach((name,i)=>products.push({name,cost:[70,100,140][Math.floor(i/3)],color:'#'+shop0.hues[i+3].toString(16).padStart(6,'0'),unlock:0,made:true,plant:Math.floor(i/3),price:products[Math.floor(i/3)].cost+plain[Math.floor(i/3)]+shop0.extra[Math.floor(i/3)][i%3]}));
  const ranks=['Newcomer','Regular','Insider','Bay legend'];
  const key='boarding-after-hours.wallet.v1.';
  const profiles=new Map();
  let player=null,account=null,local=!!storage;
- const fresh=()=>({mapVersion:11,owned:[],warned:false,outfit:0,previous:{},guns:0,ammo:0,skins:[0,0],finishes:[1,1],paint:{},cash:5000,fare:500,hunger:100,stock:[0,0,0],deals:0,sold:0,margin:0,rep:0,upgrades:0,orders:{},log:[],items:{},parcel:-1,parcelPerson:null,goal:null,visited:[],bonus:false});
+ const fresh=()=>({mapVersion:11,owned:[],warned:false,outfit:0,previous:{},guns:0,ammo:0,skins:[0,0],finishes:[1,1],paint:{},cash:5000,fare:500,hunger:100,stock:products.map(()=>0),deals:0,sold:0,margin:0,rep:0,upgrades:0,orders:{},log:[],items:{},parcel:-1,parcelPerson:null,goal:null,visited:[],bonus:false});
  const int=(x,n=0)=>Number.isSafeInteger(x)&&x>=0?x:n;
  function load(id){
   let d=fresh();
@@ -21,7 +24,7 @@ function makeWallet(storage,spots){
    for(let k of ['guns','ammo','cash','deals','sold','margin','rep','upgrades'])d[k]=int(u[k],d[k]);
    if(Number.isSafeInteger(u.cash))d.cash=u.cash;d.fare=int(u.fare,500);d.hunger=Number.isFinite(u.hunger)?Math.max(0,Math.min(100,u.hunger)):100;
    d.owned=Array.isArray(u.owned)?[...new Set(u.owned.filter(v=>Number.isInteger(v)&&rules.prices[v]))]:[];
-   for(const num of d.owned)if(num>=rules.supers&&rules.paints[u.paint?.[num]])d.paint[num]=u.paint[num];
+   for(const num of d.owned)if(rules.isSuper(num)&&rules.paints[u.paint?.[num]])d.paint[num]=u.paint[num];
    d.warned=u.warned===true;
    // Finish 0 always belongs to you. Never wear one that is not owned.
    d.finishes=d.finishes.map((v,i)=>(int(u.finishes?.[i])&(1<<rules.skins.length)-1)|1);
@@ -72,7 +75,7 @@ function makeWallet(storage,spots){
  const track=id=>{account.goal=spots[id]?id:null;save()};
  function buy(i,n){
   const p=products[i];
-  if(!p||account.rep<p.unlock||!int(n)||count()+n>size()||account.cash<p.cost*n)return false;
+  if(!p||p.made||account.rep<p.unlock||!int(n)||count()+n>size()||account.cash<p.cost*n)return false;
   account.stock[i]+=n;add(p.name+' × '+n,-p.cost*n);
   save();return true
  }
@@ -81,7 +84,7 @@ function makeWallet(storage,spots){
   const {turn=0,rest=0}=account.orders[id]||{};
   const preferred=(id-1+turn)%3,night=now<360||now>=1110;
   const max=1+((id+turn*2)%3),bonus=night?35:0;
-  const rates=products.map((p,i)=>p.cost+[80,130,205][i]+(i===preferred?60:0)+bonus+((id+turn)%3)*10);
+  const rates=products.map((p,i)=>(p.price||p.cost+plain[i])+((p.plant??i)===preferred?60:0)+bonus+((id+turn)%3)*10);
   return {preferred,max,rates,bonus,rest:Math.ceil(rest)}
  }
  function sell(id,i,n,now){
@@ -100,6 +103,11 @@ function makeWallet(storage,spots){
   if(account.goal===id)account.goal=null;
   save();
   return {amount,prize,rank:level()>prev?ranks[level()]:'',gain:amount-p.cost*n}
+ }
+ // A phone order: the server names the price, the packs are already out of the bag.
+ function deliver(name,i,n,amount){
+  const prev=level();account.deals++;account.sold+=n;account.rep++;account.margin+=amount-products[i].cost*n;
+  add(name+' • '+products[i].name+' × '+n,amount);save();return level()>prev?ranks[level()]:''
  }
  function tick(minutes){
   if(minutes<=0)return;
@@ -137,7 +145,7 @@ function makeWallet(storage,spots){
  }
  // Car skins come free with the car.
  function respray(num,n){
-  if(num<rules.supers||!account.owned.includes(num)||!rules.paints[n])return false;
+  if(!rules.isSuper(num)||!account.owned.includes(num)||!rules.paints[n])return false;
   account.paint[num]=n;save();return true
  }
  function fire(id){
@@ -154,7 +162,7 @@ function makeWallet(storage,spots){
   const safe=makeWallet({getItem:()=>JSON.stringify(a)},spots).select('safe');
   Object.assign(account,safe);save()
  }
- return {restore,charge(name,n){add(name,n);save()},eat,acquire,donate,skin,respray,fire,select,save,track,products,ranks,level,size,count,buy,sell,tick,upgrade,request,shop,courier,get data(){return account},get local(){return local}}
+ return {restore,charge(name,n){add(name,n);save()},eat,acquire,donate,skin,respray,fire,select,save,track,products,ranks,level,size,count,buy,sell,deliver,tick,upgrade,request,shop,courier,get data(){return account},get local(){return local}}
 }
 
 // Build a road graph from the same curves that the tyres use.

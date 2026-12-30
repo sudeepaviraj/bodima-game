@@ -52,7 +52,7 @@ function valleyPremises({T,MAT,rules,make,box,rod,ball,face,label,block,blocks,a
  }
  // ---- Workshop ---------------------------------------------------------------
  const L=26.6,R=36.4,N=6,B=13.4,H=3.2,cx=(L+R)/2,cz=(N+B)/2,w=R-L,d=B-N,DZ=workshop.door[1],DW=3,lime=0xd9d3c3;
- let door,gate,open=0;const at={safe:{x:34.5,z:11.7},rack:{x:28.4,z:9.7},bench:{x:29.6,z:7.7},door:{x:R+1.1,z:DZ},barrel:{x:34.5,z:7.5}};
+ let door,gate,open=0;const at={safe:{x:34.5,z:11.7},rack:{x:28.4,z:9.7},bench:{x:29.6,z:7.7},door:{x:R+1.1,z:DZ},barrel:{x:34.5,z:7.5},cabinet:{x:32.5,z:7.75}};
  // Pots stand in two rows under the lights, with room to walk all round.
  const beds=[[30.2,9.05],[31.5,9.05],[32.8,9.05],[30.2,10.55],[31.5,10.55],[32.8,10.55]];
  aside(()=>{
@@ -114,6 +114,19 @@ function valleyPremises({T,MAT,rules,make,box,rod,ball,face,label,block,blocks,a
   for(let i=0;i<10;i++){const q=make(true);q.gloss=true;ball(0x9fd4e8,0,0,0,.012,.02,.012,6,4,0);q.omit=true;drops.push(q)}
  });
  const can=place(prop('can',()=>{rod(0x2f8f6a,[0,0,0],[0,.18,0],.1,.09,14);rod(0x267457,[.08,.05,0],[.25,.21,0],.016,.011,6)}),34.35,.045,7.35,-.9);
+ // ---- Mixing bowl, ingredient tins, and a pouch on the rack for what is packed.
+ const pouches=[],worktop=.752;let bowl;
+ aside(()=>{
+  bowl=prop('bowl',()=>{rod(0xc3c9cd,[0,0,0],[0,.17,0],.09,.21,16);rod(0xe9dcc0,[0,.12,0],[0,.13,0],.17,.17,14);rod(0xb98550,[.05,.1,.02],[.17,.41,.08],.011,.011,6)});
+  for(const [i,c] of [0x8a4b2a,0xe0a52a,0xdfeef2].entries())place(prop('tin',()=>rod(c,[0,0,0],[0,.115,0],.046,.046,12),c),32.02,worktop,6.52+i*.13,PI/2-.2*i);
+  for(let i=0;i<14;i++)pouches.push(place(prop('pouch',()=>box(0xe6ded0,0,.08,0,.1,.16,.05)),27.12,1.655,8.6+i*.17,PI/2+.12*sin(i*2.3)))
+ });
+ const blend=(a,b,f)=>[16,8,0].reduce((v,s)=>v|Math.round((a>>s&255)+((b>>s&255)-(a>>s&255))*f)<<s,0);
+ function craft(w,stock,now,time,far){
+  const m=w?.mixer;bowl.omit=far||!m;
+  if(m){const q=rules.mixed(m,now),f=Math.round(q.part*8)/8;bowl.tint=blend(rules.hues[m.plant],rules.hues[rules.blend(m.plant,m.add)],f);place(bowl,32.55,worktop,6.62,q.done?.6:time*2.6)}
+  let i=0;stock.forEach((n,k)=>{for(let j=0;j<Math.ceil(n/4)&&i<pouches.length;j++){pouches[i].tint=rules.hues[k];pouches[i++].omit=far}});for(;i<pouches.length;i++)pouches[i].omit=true
+ }
  const grow=new M(),tall=new M();
  function tend(pots,now,time,far){
   garden.forEach((g,i)=>{
@@ -134,12 +147,15 @@ function valleyPremises({T,MAT,rules,make,box,rod,ball,face,label,block,blocks,a
   const dt=min(.1,max(0,time-clock));clock=time;const mine=control.crew?.mine,job=mine?.workshop;hired=!!job;shut=!job||job.owed>=workshop.grace;
   // Opens for the crew when they walk up, and never closes on anyone.
   const near=[control,...(control.peers?.values()||[])].filter(a=>a&&Number.isFinite(a.x)),wide=near.some(a=>abs(a.z-DZ)<2.2&&abs(a.x-R)<(a===control?2.6:1.2));
-  const want=near.some(a=>abs(a.x-R)<.7&&abs(a.z-DZ)<DW/2)||wide&&(!shut||inside(control.x,control.z))?1:0;
+  // The police open it themselves.
+  const search=control.crew?.heat?.raid,searched=!!search&&now>search.at-3500&&now<search.at+18500;
+  const want=near.some(a=>abs(a.x-R)<.7&&abs(a.z-DZ)<DW/2)||wide&&(!shut||inside(control.x,control.z))||searched?1:0;
   open+=max(-dt*1.1,min(dt*1.1,want-open));gate.open=open>.75;
   door.matrix.makeScale(1,max(.04,1-open*.96),1).setPosition(R+.1,2.8*open*.96,DZ);
   const n=mine&&hired?mine.stock.reduce((a,b)=>a+b,0):0,far=hypot(control.x-cx,control.z-cz)>60;
   still.forEach(q=>q.omit=far||!hired&&!inside(control.x,control.z)&&q.look==='bag');
-  fill.forEach((q,i)=>q.omit=far||n<=(i<6?i*8:(i-6)*4+2));cash.omit=far||!(mine?.money>0&&hired);can.omit=far||control.can>0;
+  // Boxes for packs, jars for what still waits to be packed.
+  const raw=hired?(job.loose||[]).reduce((a,b)=>a+b,0):0;fill.forEach((q,i)=>q.omit=far||(i<6?n<=i*8:raw<=(i-6)*4));craft(hired?job:null,n?mine.stock:[],now,time,far);cash.omit=far||!(mine?.money>0&&hired);can.omit=far||control.can>0;
   lamps.forEach(q=>q.omit=far||!hired);tend(hired&&job.pots||[],now,time,far)
  }
  return {carry,update,inside,at,trucks,beds,garden,water(i,time){poured=i;pour=time},get hired(){return hired},get shut(){return shut}}

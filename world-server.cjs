@@ -42,17 +42,16 @@ function event(slot,e,now){
   const player=world.players.get(slot),already=world.bikes.some(v=>v.driver===slot||v.passengers.includes(slot));
   const near=player&&Number.isFinite(player.pose.x)&&Number.isFinite(player.pose.z)&&Math.hypot(player.pose.x-b.x,player.pose.z-b.z)<3;
   if(near&&!already){
-   const keys=world.progress.get(player.progressKey)?.bank?.owned;
    if(index&&b.driver!==null&&b.passengers.length+b.fares<rules.seats(b.num)){
     b.passengers.push(slot);b.passenger=b.passengers[0]
-   }else if(!index&&b.driver===null&&rules.canDrive(slot,b.num,Array.isArray(keys)?keys:[]))b.driver=b.last=slot
+   }else if(!index&&b.driver===null&&rules.canDrive(slot,b.num,crews.keys(slot)))b.driver=b.last=slot
   }
  }
  if(type==='fares'&&b&&b.driver===slot&&rules.kind(b.num)==='tuk'&&Number.isInteger(index)&&index>=0&&index+b.passengers.length<=3)b.fares=index;
  if(type==='horn'&&b&&b.driver===slot)world.events.push({id:++world.eventId,kind:'horn',slot,detail:b.num,sent:now});
  if(type==='headlights'&&b&&b.driver===slot)b.lights=!!index;
  // Owners may repaint a supercar while it is parked or while they drive it.
- if(type==='livery'&&b&&b.num>=rules.supers&&rules.paints[index]&&(b.driver===slot||b.driver===null)){
+ if(type==='livery'&&b&&rules.isSuper(b.num)&&rules.paints[index]&&(b.driver===slot||b.driver===null)){
   const keys=world.progress.get(world.players.get(slot)?.progressKey)?.bank?.owned;
   if(Array.isArray(keys)&&keys.includes(b.num))b.skin=index
  }
@@ -157,7 +156,7 @@ function importState(data){
  for(const key of ['created','lights','shutter','yard','trafficAt','checkpoint','saver','saved'])if(data[key]!==undefined)world[key]=data[key];
  world.bikes=world.bikes.map((b,num)=>({...b,...data.bikes[num],num,driver:null,passenger:null,passengers:[],fares:0}));
  world.traffic=Array.isArray(data.traffic)?data.traffic:[];world.crowd=Array.isArray(data.crowd)?data.crowd:[];world.progress=new Map(data.progress);
- world.crews=new Map((Array.isArray(data.crews)?data.crews:[]).filter(c=>c&&Number.isInteger(c.id)&&Array.isArray(c.members)&&Array.isArray(c.stock)).map(c=>[c.id,{invites:[],log:[],workshop:null,...c}]));world.crewId=Math.max(0,Number(data.crewId)||0,...world.crews.keys());
+ world.crews=new Map((Array.isArray(data.crews)?data.crews:[]).filter(c=>c&&Number.isInteger(c.id)&&Array.isArray(c.stock)).map(c=>[c.id,{log:[],workshop:null,...c}]));world.crewId=Math.max(0,Number(data.crewId)||0,...world.crews.keys());
  world.collapsed=data.collapsed&&typeof data.collapsed==='object'?data.collapsed:{}
 }
 function adminAction({slot,token,action,target=slot}){

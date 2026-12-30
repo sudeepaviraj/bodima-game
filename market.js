@@ -67,7 +67,7 @@ function bayMarket({$,land,p,ctrl,page,openPanel,panel,clock,tone,show,onRefresh
   s+='<div class="baybody"><div class="baytabs">'+['Bag','Contacts','History'].map(tab=>button(tab.toLowerCase(),tab==='Bag'?'Packs':tab,menu===tab.toLowerCase()?'active':'')).join('')+'</div>'+status();
   if(menu==='bag'){
    s+=details();
-   s+='<div class="packs">'+items.map((it,i)=>'<div>'+pack(i)+'<div><b>'+it.name+'</b><small>'+(d.rep<it.unlock?'After '+it.unlock+' sales':d.stock[i]+(d.stock[i]===1?' pack':' packs'))+'</small></div></div>').join('')+'</div>';
+   s+='<div class="packs">'+items.map((it,i)=>it.made&&!d.stock[i]?'':'<div>'+pack(i)+'<div><b>'+it.name+'</b><small>'+(d.rep<it.unlock&&!d.stock[i]?'After '+it.unlock+' sales':d.stock[i]+(d.stock[i]===1?' pack':' packs'))+'</small></div></div>').join('')+'</div>';
    s+='<div class="baylabel">WEED TRADE</div>'+contactRow(spots[0]);
    if(bag){
     const buyers=spots.slice(1).sort((a,b)=>distance(a)-distance(b));
@@ -98,7 +98,9 @@ function bayMarket({$,land,p,ctrl,page,openPanel,panel,clock,tone,show,onRefresh
   html+='<div class="baybody">'+(notice?status():'<p class="quote">“'+welcome+'”</p>');
   html+='<div class="baylabel">'+(buy?'WEED PACKS  ·  BUY PRICE':'SELL PRICE  ·  UP TO '+o.max+' PACKS'+(o.bonus?'  ·  NIGHT BONUS +35':''))+'</div><div class="offers">';
   html+=items.map((item,i)=>{
-   let lock=d.rep<item.unlock,note=lock?'Unlock after '+item.unlock+' sales':d.stock[i]+' in bag'+(o?.preferred===i?'  ·  Favourite':'');
+   // Mixes come from your own workshop, so only show the ones you carry.
+   if(item.made&&(buy||!d.stock[i]))return '';
+   let lock=d.rep<item.unlock&&(buy||!d.stock[i]),note=lock?'Unlock after '+item.unlock+' sales':d.stock[i]+' in bag'+(o?.preferred===(item.plant??i)?'  ·  Favourite':'');
    return button('pick-'+i,pack(i)+'<span><b>'+item.name+'</b><small>'+note+'</small></span><b>'+rs(buy?item.cost:o.rates[i])+'</b>','offer'+(pick===i?' selected':''),lock)
   }).join('')+'</div>';
   html+='<div class="qty">'+button('minus','−','',qty<=1)+'<strong>'+qty+'</strong>'+button('plus','+','',qty>=cap||closed)+'<div><small>'+(buy?'Balance after purchase':'Profit on sale')+'</small><b>'+(shortage?'—':buy?rs(d.cash-unit*qty):'+'+rs((unit-it.cost)*qty))+'</b></div></div>';
@@ -113,7 +115,8 @@ function bayMarket({$,land,p,ctrl,page,openPanel,panel,clock,tone,show,onRefresh
   page('market');notice='';menu='bag';contact=s;qty=1;pick=0;
   if(s?.id){
    const d=bank.data,o=bank.request(s.id,clock());
-   pick=d.stock[o.preferred]?o.preferred:Math.max(0,d.stock.findIndex(v=>v>0))
+   // Start with the best price among what you carry.
+   pick=Math.max(0,d.stock.reduce((a,v,i)=>v&&(a<0||o.rates[i]>o.rates[a])?i:a,-1))
   }
   paint();openPanel()
  }
@@ -140,7 +143,7 @@ function bayMarket({$,land,p,ctrl,page,openPanel,panel,clock,tone,show,onRefresh
     }
     notice='Bought '+qty+' × '+items[pick].name+' · '+(bank.data.goal?spots[bank.data.goal].name+' is marked on your map.':'Stock added to your bag.')
    }else{
-    let result=bank.sell(contact.id,pick,qty,clock());if(!result)return;ctrl.sale?.();
+    let result=bank.sell(contact.id,pick,qty,clock());if(!result)return;ctrl.sale?.(qty);
     notice='Received '+rs(result.amount)+' · Profit '+rs(result.gain)+(result.prize?' · Bonus '+rs(result.prize):'')+(result.rank?' · '+result.rank+' unlocked':'')
    }
    tone(594,.146,.049,725);tone(942,.18,.042,1192,'sine',.113);qty=1;sync(true)

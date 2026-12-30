@@ -76,3 +76,5 @@
  .baybody .contact b{font-size:14px}
 }
 @media(max-height:535px){.bayhero{padding:14px 18px}.bayhero h2{font-size:21px;margin:3px 0 8px}.baybody{padding:12px 14px}#market button.offer{padding:5px 10px}}
+
+#phone{position:relative}#calls{position:absolute;right:-3px;top:-4px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#66ffc9;color:#12303a;font-size:12px;line-height:18px;text-align:center}#phone.ringing svg{animation:ring .32s linear infinite}@keyframes ring{25%{transform:rotate(-13deg)}75%{transform:rotate(13deg)}}@media(prefers-reduced-motion:reduce){#phone.ringing svg{animation:none}}

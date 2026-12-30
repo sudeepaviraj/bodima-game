@@ -41,8 +41,10 @@ function valleyRealism(T,renderer,world,view,land){
    vec2 e=abs(p.xy-.5);
    float edge=max(e.x,e.y),lit=0.;
    if(edge<.49){
-    for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)lit+=texture(nearMap,vec3(p.xy+vec2(float(i),float(j))*.0007,p.z-.0006));
-    lit/=9.;
+    // The hardware blends four texels for each of these five taps.
+    lit=texture(nearMap,vec3(p.xy,p.z-.0006));
+    for(int i=0;i<4;i++)lit+=texture(nearMap,vec3(p.xy+(vec2(float(i&1),float(i>>1))*2.-1.)*.00062,p.z-.0006));
+    lit*=.2;
     if(edge<.42)return lit;
    }
    vec3 q=(farView*vec4(at+n*.22,1.)).xyz*.5+.5;
@@ -90,6 +92,16 @@ function valleyRealism(T,renderer,world,view,land){
   vec3 lin(vec3 c){return pow(max(c,vec3(0.)),vec3(2.2));}
   float fbm(vec2 p){return noise(p)*.5+noise(p*2.03+7.)*.27+noise(p*4.1+3.)*.15+noise(p*8.3)*.08;}
 ${shineCode}${SHOWROOM}
+  // Rings where raindrops land, as a slope across the surface.
+  vec2 ripple(vec2 p){
+   vec2 s=vec2(0.);
+   for(int i=0;i<2;i++){
+    vec2 q=p*(1.7+float(i)*1.1)+float(i)*3.7,c=floor(q),o=fract(q)-.5-(vec2(hash(c),hash(c+7.3))-.5)*.5;
+    float age=fract(seconds*1.15+hash(c+2.1)),d=length(o),ring=d-age*.42;
+    s+=o/max(d,.01)*sin(ring*46.)*exp(-ring*ring*420.)*(1.-age)*.5;
+   }
+   return s;
+  }
   // Light glances off hair in a band across the strands.
   float sheen(vec3 n,vec3 v,vec3 l,float strand){
    vec3 t=normalize(vec3(0.,1.,0.)-n*n.y+vec3(.001));t=normalize(t+n*(strand-.5)*.55);
@@ -133,7 +145,8 @@ ${shineCode}${SHOWROOM}
     vec3 forest=vec3(.035,.062,.03)*(.7+.6*fbm(vec2(atan(d.x,d.z)*90.,d.y*160.)));
     c=mix(forest*(sunLight*.35+zenith),skyTone(normalize(vec3(d.x,.02,d.z))),clamp(mix(.97,.5+(r-300.)*.0034,smoothstep(.0,.17,d.y))+overcast*.15,.4,.98));
    }else c=lin(vNight)*eveningLamps*1.6;
-   gl_FragColor=vec4(c,1.);`;
+   // An alpha of -1 tells the finishing passes that this is sky.
+   gl_FragColor=vec4(c,-1.);`;
   return `
   ${layerCode}
   // Photo layer, repeat in metres, share of painted colour, relief and brightness.
@@ -159,6 +172,7 @@ ${shineCode}${SHOWROOM}
     wave.xz+=dir*cos(dot(q,dir)*f+seconds*(1.1+.45*float(i))+3.*noise(q*.4+float(i)))*(.075/(1.+float(i)*.3));
    }
    wave.xz+=(vec2(noise(q*3.+seconds*.7),noise(q*3.2-seconds*.6))-.5)*.2;
+   if(rain>.5&&reach<38.)wave.xz+=ripple(q)*.55*(1.-reach/38.);
    vec3 w=normalize(vec3(wave.x,1.,wave.z)*vec3(1.,1.+reach*.02,1.));
    float fres=.045+.955*pow(1.-max(dot(w,sight),0.),5.);
    vec3 r=reflect(-sight,w);r.y=abs(r.y)+.02;
@@ -166,7 +180,7 @@ ${shineCode}${SHOWROOM}
    vec3 body=mix(vec3(.012,.05,.048),vec3(.05,.13,.1),clamp(grey*1.6,0.,1.))*(sunLight*.3*(.4+.6*sun0)+zenith+horizon*.3);
    vec3 c=mix(body,skyTone(normalize(r)),fres*.92)+sunLight*sun0*min(gloss(w,sight,sunBeam,vec3(.02),.12),vec3(6.));
    c+=lin(vNight)*eveningLamps*.35;
-   gl_FragColor=vec4(airlight(c,-sight,reach),1.);return;
+   gl_FragColor=vec4(airlight(c,-sight,reach),2.+fres*.9*(1.-smoothstep(90.,170.,reach)));return;
   }`}
   vec3 raw=albedo;
   // Choose a texture layer, scale and finish for this surface.
@@ -289,6 +303,7 @@ ${shineCode}${SHOWROOM}
    float damp=smoothstep(.45,.62,fbm(plan*.45));
    pool=k==${MAT.asphalt}||k==${MAT.soil}||k==${MAT.stone}?damp*smoothstep(.93,.99,plane.y):0.;
    albedo*=mix(.62,.4,pool);rough=mix(rough*.55,.04,pool);n=normalize(mix(n,plane,pool));
+   if(pool>.05&&reach<24.){vec2 s=ripple(plan)*pool*.4*(1.-reach/24.);n=normalize(n+vec3(s.x,0.,s.y));}
   }
   vec3 f0=mix(vec3(k==${MAT.glass}?.13:k==${MAT.paint}?.06:.035),albedo,metal);
   vec3 matte=albedo*(1.-metal);
@@ -314,7 +329,7 @@ ${shineCode}${SHOWROOM}
    c+=shine*1.4+horizon*envGain(f0,rough,nv)*.1;
    float ndl=max(dot(n,sunBeam),0.);
    if(ndl>0.&&sunLight.x>.02)c+=matte*sunLight*ndl*tapShadow(point,plane)*.85;
-   gl_FragColor=vec4(c,1.);return;
+   gl_FragColor=vec4(c,${finish&&/^(oxide|tile)$/.test(b.tex)?'plane.y>.95?4.05+.4*pow(1.-nv,3.):1.':'1.'});return;
   }
 `:''}
   float ndl=max(dot(n,sunBeam),0.),lit=dot(plane,sunBeam)>-.05||dot(vFacet,vFacet)>.2?1.:0.;
@@ -367,7 +382,10 @@ ${shineCode}${SHOWROOM}
    float flux=smoothstep(0.,1.4,ahead)*(1.-smoothstep(5.,24.,ahead))*(1.-smoothstep(.39,1.,off/max(.01,1.13+ahead*.32)));
    c+=vec3(1.,.89,.68)*flux*(matte*2.2+pool*.3)*(1.-.75*(1.-eveningLamps));
   }
-  gl_FragColor=vec4(airlight(c,-sight,reach),1.);`
+  // Puddles and the showroom floor mirror what stands on them.
+  float glassy=pool*(.07+.9*pow(1.-nv,4.)),still=0.;
+  if(plane.y>.95&&inShowroom(point)){glassy=.1+.55*pow(1.-nv,3.);still=2.;}
+  gl_FragColor=vec4(airlight(c,-sight,reach),glassy>.02?2.+still+min(glassy,.95):1.);`
  }
  // ---- Generated textures ----
  // r: colour variation, gb: surface slope, a: roughness.
@@ -663,6 +681,8 @@ ${shineCode}${SHOWROOM}
   garage.rides=land.list.filter(q=>q.look&&garage.kinds.has(q.look)&&q.swap!==2);garage.supers=true;
   await loadModels('props',true,true);
   garage.rides=land.list.filter(q=>q.look&&garage.kinds.has(q.look)&&q.swap!==2);garage.props=true
+  await loadModels('scenery',true,true);
+  garage.rides=garage.rides.concat(land.scenery.filter(q=>garage.kinds.has(q.look)))
  }
  async function loadBuildings(){
   await loadModels('buildings',false);
@@ -710,8 +730,8 @@ ${shineCode}${SHOWROOM}
   for(const q of garage.rides||[]){
    if(q.omit||q.skip)continue;
    const kind=garage.kinds.get(q.look),e=q.matrix.elements,d=hypot(e[12]-eye.x,e[13]-eye.y,e[14]-eye.z);
-   if(!kind||d>REACH)continue;
-   const l=kind.lods[d<(q.look==='bike'?13:q.look==='bus'||q.livery!==undefined?20:q.prop&&q.look!=='tow'?9:27)?0:1];if(l.count>=ROOM)continue;
+   if(!kind||d>(q.far||REACH))continue;
+   const l=kind.lods[d<(q.near?q.near:q.look==='bike'?13:q.look==='bus'||q.livery!==undefined?20:q.prop&&q.look!=='tow'&&q.look!=='van'?9:27)?0:1];if(l.count>=ROOM)continue;
    const i=l.count++,seat=q.size?placed.copy(q.matrix).scale(scaled.setScalar(q.size)):q.matrix;for(const m of l.parts)m.setMatrixAt(i,seat);
    const c=lacquer(q.tint??0xffffff);l.paint.setXYZW(i,c[0],c[1],c[2],(q.spin||0)%(PI*2));l.lit.setX(i,(q.lit===undefined?evening:q.lit?1:0)+(q.livery===undefined?0:4*(q.livery+1)))
   }
@@ -764,10 +784,10 @@ ${shineCode}${SHOWROOM}
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('normal',new T.Float32BufferAttribute(n,3));
   g.setAttribute('uv',new T.Float32BufferAttribute(u,2));g.setIndex(idx);return g
  }
- function crownGeometry(count,steps){
+ function crownGeometry(count,steps,wide=.2){
   const p=[],n=[],u=[],idx=[];
   for(let i=0;i<count;i++){
-   const a=i*2.39996,s=sin(a),c=cos(a),lift=[1.35,.95,.55,.12][i%4]+rr(-.12,.12),len=rr(.88,1.12),wide=.2;
+   const a=i*2.39996,s=sin(a),c=cos(a),lift=[1.35,.95,.55,.12][i%4]+rr(-.12,.12),len=rr(.88,1.12);
    for(const side of [-1,1]){
     const b=p.length/3;
     for(let j=0;j<=steps;j++){
@@ -869,19 +889,19 @@ ${shineCode}${SHOWROOM}
    tuft=plantMaterial(grassMap,'.07*position.y*position.y');
   lawn=plantMaterial(grassMap,'.07*position.y*position.y',true);
   Object.assign(growing,{leaf,bush,palm,tuft,lawn});
-  clumps={near:clumpGeometry(56,.78),far:clumpGeometry(20,1.2)};
-  const crown=crownGeometry(20,6);tuftShape=tuftGeometry(3);
+  clumps={near:clumpGeometry(56,.78),mid:clumpGeometry(20,1.2),far:clumpGeometry(9,1.75)};
+  const crown=crownGeometry(20,6),sparse=crownGeometry(11,3,.31);tuftShape=tuftGeometry(3);
   const spin=()=>turnTo.setFromAxisAngle(axisY,rnd()*PI*2);
   for(const [k,list] of tiles){
    const type=k.slice(0,4);
    if(type==='leaf'||type==='bush'){
     const state=seed;let pair=[];
-    for(const lod of ['near','far']){
+    for(const lod of ['near','mid','far']){
      seed=state;
-     pair.push(scatter(list,clumps[lod],type==='leaf'?leaf:bush,([x,y,z,w,h,d])=>{place.set(x,y,z);turnTo.identity();size.set(w*1.03,h*1.06,d*1.03)},e=>natural(e[6],rr(-.16,.2)),{lod,range:lod==='near'?75:REACH}))
+     pair.push(scatter(list,clumps[lod],type==='leaf'?leaf:bush,([x,y,z,w,h,d])=>{place.set(x,y,z);turnTo.identity();size.set(w*1.03,h*1.06,d*1.03)},e=>natural(e[6],rr(-.16,.2)),{lod,range:lod==='near'?75:lod==='mid'?140:REACH}))
     }
-    plants.push({near:pair[0],far:pair[1],range:REACH})
-   }else if(type==='palm')plants.push({far:scatter(list,crown,palm,([x,y,z,s])=>{place.set(x,y,z);spin();size.setScalar(s*1.12)},()=>{const v=rr(.85,1.2);return [.1*v,.145*v,.036*v]}),range:REACH});
+    plants.push({near:pair[0],mid:pair[1],far:pair[2],range:REACH})
+   }else if(type==='palm'){const state=seed;const [mid,far]=[crown,sparse].map(shape=>{seed=state;return scatter(list,shape,palm,([x,y,z,s])=>{place.set(x,y,z);spin();size.setScalar(s*1.12)},()=>{const v=rr(.85,1.2);return [.1*v,.145*v,.036*v]})});plants.push({mid,far,range:REACH})}
    else plants.push({far:scatter(list,tuftShape,tuft,([x,y,z,s])=>{place.set(x,y-.03,z);spin();size.set(s*rr(.9,1.4),s*rr(.75,1.25),s*rr(.9,1.4))},()=>{const v=rr(.75,1.2);return [.12*v,.15*v,.034*v]}),range:75})
   }
  }
@@ -926,15 +946,17 @@ ${shineCode}${SHOWROOM}
   visit(eye){
    for(const p of plants){
     const s=p.far.boundingSphere,d=s.center.distanceTo(eye)-s.radius;
-    if(p.near){p.near.visible=d<35;p.far.visible=d>=35&&d<p.range}else p.far.visible=d<p.range
+    if(p.near)p.near.visible=d<30;if(p.mid)p.mid.visible=d<95&&!(p.near&&d<30);p.far.visible=d<p.range&&!(p.mid&&d<95)
    }
    mow(eye);parade(eye)
   },
   get rides(){return garage.ready},get supers(){return !!garage.supers},get props(){return !!garage.props},get built(){return garage.built},
-  hide(){for(const m of garage.meshes)m.visible=false;for(const p of plants){p.far.visible=false;if(p.near)p.near.visible=false}for(const c of cells.values())if(c.mesh)c.mesh.visible=false},
+  hide(){for(const m of garage.meshes)m.visible=false;for(const p of plants){p.far.visible=false;if(p.near)p.near.visible=false;if(p.mid)p.mid.visible=false}for(const c of cells.values())if(c.mesh)c.mesh.visible=false},
+  // The wide shadow map only needs the outlines of trees.
+  coarse(on){for(const p of plants)if(p.mid){if(on){p.was=[p.near?.visible,p.mid.visible,p.far.visible];const any=p.was.some(Boolean);if(p.near)p.near.visible=false;p.mid.visible=false;p.far.visible=any}else if(p.was){if(p.near)p.near.visible=p.was[0];p.mid.visible=p.was[1];p.far.visible=p.was[2]}}},
   // Performance mode should not even walk over the detailed plants.
   attach(on){
-   const all=plants.flatMap(p=>p.near?[p.near,p.far]:[p.far]);for(const c of cells.values())if(c.mesh)all.push(c.mesh);all.push(...garage.meshes);
+   const all=plants.flatMap(p=>[p.near,p.mid,p.far].filter(Boolean));for(const c of cells.values())if(c.mesh)all.push(c.mesh);all.push(...garage.meshes);
    const set=new Set(all);world.children=world.children.filter(m=>!set.has(m));for(const m of all)m.parent=null;
    if(on)for(const m of all)world.add(m)
   },

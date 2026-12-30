@@ -41,7 +41,7 @@ Also used under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 **Changes made:** resized, simplified, some parts and markings left out, and
 repacked into `props.bin` and `props-color.jpg`. The authors do not endorse this
 game. The plants, flower pots, grow lights,
-watering can and seed tray were made for this game. The tow truck is Daniel Zhabotinsky's truck, listed above, with its cargo box
+watering can, seed tray, mixing bowl, pouches and tins were made for this game. The tow truck is Daniel Zhabotinsky's truck, listed above, with its cargo box
 replaced by a flat bed made for this game.
 
 | In the game | Model | Author |
@@ -53,10 +53,49 @@ replaced by a flat bed made for this game.
 | Jars | [Jar](https://sketchfab.com/3d-models/c8e4632c86fa4245b89a1bcb64fc9562) | mounica.choco9 |
 | Cardboard boxes | [Set of Cardboard Boxes](https://sketchfab.com/3d-models/8986ba512f704ac5b253286a0d1ad8bb) | notanotherapocalypticco |
 | Barrels | [Old tin barrel](https://sketchfab.com/3d-models/20f1ebee339a4b46b9e547782e2aaba9) | 3dhdscan |
+| Bodima van | [French delivery van - Low poly model](https://sketchfab.com/3d-models/french-delivery-van-low-poly-model-a350a422d200485ea57778dc42139edc) | Daniel Zhabotinsky |
+| Washing machines | [Washing machine](https://sketchfab.com/3d-models/a27aa928a6664473a0ebfbe2c7f72b23) | goldie |
 | Crew safe | [Antique Iron Safe](https://sketchfab.com/3d-models/196cf0d3d5094b50874dbf51064a7d3e) | pixelgrapher |
 | Money case | [Suitcase Full of Money](https://sketchfab.com/3d-models/6470ac1ca16f4769b65055a461bfe57a) | mmkh |
 | Carry bag | [Military Duffel bag](https://sketchfab.com/3d-models/d69478f0c5334e189e98f99e84bbe3e6) | sousinho |
 | Phone | [old nokia phone low poly](https://sketchfab.com/3d-models/a022864ae7b642a39469652c3eda2b9a) | dadybandit |
+
+## Street, garden and market models (CC0)
+
+From [Poly Haven](https://polyhaven.com), free for any use under
+[CC0](https://creativecommons.org/publicdomain/zero/1.0/). No credit is required; thank you
+anyway. Simplified and repacked into `scenery.bin` and `scenery-color.jpg`.
+
+| In the game | Model | Author |
+|---|---|---|
+| Street lamps | [street_lamp_01](https://polyhaven.com/a/street_lamp_01) | Josh Dean |
+| Trash cans | [metal_trash_can](https://polyhaven.com/a/metal_trash_can) | GurJas Studios |
+| Utility boxes | [utility_box_01](https://polyhaven.com/a/utility_box_01) | James Ray Cock |
+| Air conditioners | [exterior_aircon_unit](https://polyhaven.com/a/exterior_aircon_unit) | Monsta3D |
+| Manhole covers | [water_manhole_cover](https://polyhaven.com/a/water_manhole_cover) | Raunox |
+| Old tyres | [old_tyre](https://polyhaven.com/a/old_tyre) | MP |
+| Covered cars | [covered_car](https://polyhaven.com/a/covered_car) | MP |
+| Ferns | [fern_02](https://polyhaven.com/a/fern_02) | Rob Tuytel, Rico Cilliers |
+| Calatheas | [calathea_orbifolia_01](https://polyhaven.com/a/calathea_orbifolia_01) | Rob Tuytel, Rico Cilliers |
+| Anthuriums | [anthurium_botany_01](https://polyhaven.com/a/anthurium_botany_01) | Rob Tuytel, Rico Cilliers |
+| Periwinkles | [periwinkle_plant](https://polyhaven.com/a/periwinkle_plant) | Amal Kumar |
+| Shrubs | [shrub_03](https://polyhaven.com/a/shrub_03) | Rico Cilliers |
+| Bananas | [bananas](https://polyhaven.com/a/bananas) | Alexander Shulha |
+| Lychees | [food_lychee_01](https://polyhaven.com/a/food_lychee_01) | Oliver Harries |
+| Pomegranates | [food_pomegranate_01](https://polyhaven.com/a/food_pomegranate_01) | Oliver Harries |
+| Limes | [food_lime_01](https://polyhaven.com/a/food_lime_01) | Oliver Harries |
+| Baskets | [wicker_basket_01](https://polyhaven.com/a/wicker_basket_01) | Kuutti Siitonen |
+| Plastic crates | [plastic_crate_02](https://polyhaven.com/a/plastic_crate_02) | Fabi_G |
+| Hanging lanterns | [brass_diya_lantern](https://polyhaven.com/a/brass_diya_lantern) | Bhargav Kubal |
+| Oil lamps | [vintage_oil_lamp](https://polyhaven.com/a/vintage_oil_lamp) | Monsta3D |
+| Brass pots | [brass_pot_01](https://polyhaven.com/a/brass_pot_01) | Rico Cilliers |
+| Plastic chairs | [plastic_monobloc_chair_01](https://polyhaven.com/a/plastic_monobloc_chair_01) | Kuutti Siitonen |
+| Gas cylinders | [small_lpg_tank](https://polyhaven.com/a/small_lpg_tank) | Ulan Cabanilla |
+| Generators | [portable_generator](https://polyhaven.com/a/portable_generator) | James Ray Cock |
+| Hand trucks | [hand_truck](https://polyhaven.com/a/hand_truck) | Mutanzom3D |
+| Wooden boxes | [wooden_crate_02](https://polyhaven.com/a/wooden_crate_02) | James Ray Cock, Jurita Burger |
+| Large rocks | [rock_07](https://polyhaven.com/a/rock_07) | Jenelle van Heerden |
+| Small rocks | [rock_09](https://polyhaven.com/a/rock_09) | Jenelle van Heerden |
 
 ## Building models (CC BY 4.0)
 

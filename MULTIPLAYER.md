@@ -167,32 +167,138 @@ The prices, speeds and skins are listed in `rules.js`. `supercars.js` builds the
 showroom, and `paintwork()` in `realism.js` draws the skins. High graphics loads
 `supercars.bin` (about 3 MB with textures); Performance mode uses simple shapes.
 
-## Crew and workshop
+## Shared safe and workshop
 
-Press **I**, then **Crew**, to start a crew or accept an invitation. A crew shares a
-safe, stock and a workshop. First save Rs 10,000 in the safe, then rent the workshop
-behind the house by Valley Motors (**W** on the map). Its door opens for the crew.
-Inside, use the safe for money and the rack for up to 60 packs. Rent is Rs 1,500 a
-game day (22 minutes), taken from the safe only while someone in the crew is
-playing. After three unpaid days the door locks until the rent is paid at the door.
-If the last member leaves, the money and stock go with them.
+Everyone who logs in to the same bodima shares one safe, one stock and one workshop.
+There is nothing to join. Press **I**, then **Shared safe and workshop**. First save
+Rs 10,000 in the safe, then rent the workshop behind the house by Valley Motors (**W**
+on the map). Inside, use the safe for money and the rack for up to 60 packs. Rent is
+Rs 1,500 a game day (22 minutes), taken from the safe only while someone is playing.
+After three unpaid days the door locks until the rent is paid at the door.
+
+Worlds saved with several crews are joined into one when the server starts: money,
+stock, recipes and plants are added up, and extra workshops are refunded.
 
 ### Growing
 
-Buy seeds and extra pots at the work bench (paid from the crew safe), plant them in
-the pots, fill the watering can at the barrel, and water. Anyone in the crew can do
+Buy seeds and extra pots at the work bench (paid from the shared safe), plant them in
+the pots, fill the watering can at the barrel, and water. Anyone can do
 any part of it. A full pot stays wet for 4 minutes; a dry plant stops growing but
 never dies, and plants keep growing while everyone is away.
 
 | Plant | Seed | Watered growth | Harvest |
 |---|---|---|---|
-| Moon Mint | Rs 120 | 6 min | 3 to 4 packs |
-| Sun Drop | Rs 220 | 9 min | 3 to 4 packs |
-| Orchid | Rs 340 | 14 min | 3 to 4 packs |
+| Moon Mint | Rs 120 | 6 min | 3 to 4 |
+| Sun Drop | Rs 220 | 9 min | 3 to 4 |
+| Orchid | Rs 340 | 14 min | 3 to 4 |
 
-The fourth pack is for plants that were never dry for more than a minute in all.
-Harvests go on the rack. The workshop starts with 3 pots and can have 6 (Rs 2,500
+The fourth is for plants that were never dry for more than a minute in all.
+Harvests go on the shelves, loose. The workshop starts with 3 pots and can have 6 (Rs 2,500
 each). The plants, pots, lights and watering can were modelled for this game.
+
+### Mixing and packing
+
+Loose goods can be packed as they are or mixed first. In the white cabinet, choose a
+plant and an ingredient; one ingredient goes with every two plants, up to eight at a
+time, paid from the shared safe. Mixing takes 90 seconds, and every stir (**E**) saves
+12, so two people finish sooner. Nine recipes are there to be found.
+
+| | Cinnamon (Rs 40) | Kithul honey (Rs 70) | Lagoon salt (Rs 55) |
+|---|---|---|---|
+| Moon Mint | Night Cinnamon +90 | Moon Honey +60 | Silver Tide +140 |
+| Sun Drop | Ember Drop +70 | Golden Kithul +160 | Sea Sun +110 |
+| Orchid | Spiced Orchid +120 | Velvet Orchid +210 | Pearl Orchid +170 |
+
+The number is what buyers pay on top of the plain pack. Pack at the work bench, using
+one pouch (20 for Rs 300) for each pack. Packs go on the rack: take them from there
+and sell them to the bay contacts. Everything here is invented for the game.
+
+### Phone orders
+
+Press **O** (or tap the phone) to see orders. Customers ring every minute or two while
+somebody is playing: each order names a product, a number of packs, a place, a time
+and a price. Accept it and the place is marked **C** on everyone's map. Be there while
+the customer waits, with the packs in your bag, and press **E**. Anyone can deliver;
+whoever does is paid. An order pays at least 20% more than the street, and more again
+for far places and for customers who trust you.
+
+| Customer | How | Orders | Price |
+|---|---|---|---|
+| New | From the start, or as a friend | 1 to 2 packs | +20% |
+| Regular | 3 points | up to 4 packs | +30% |
+| Best customer | 8 points | up to 6 packs | +40% |
+
+Coming in the first half of their time earns 2 points, later earns 1, and never coming
+loses 2. Declining costs nothing. Each time somebody reaches a new level they bring a
+friend, from 4 customers up to 12. They ask for mixes only when the workshop has some.
+Orders pause while nobody is playing, and the phone can be switched off.
+
+`orders.cjs` decides orders on the server and `customers.js` puts the people in place.
+
+### Helpers
+
+Once the workshop is rented, hire people from the phone (**O**, then **Helpers**) or
+the shared safe menu. The fee is paid once from the shared safe.
+
+| Helper | Work | Fee | Share | Needs |
+|---|---|---|---|---|
+| Siripala | Waters, harvests and replants | Rs 3,000 | 15% of the street price, from the safe | |
+| Kumari | Packs loose goods, buys pouches | Rs 2,500 | 8% of the street price, from the safe | |
+| Chooty | Sells on Main Road | Rs 4,000 | Keeps 25% | 3 orders delivered |
+| Rosa | Sells at Lantern Market, 10% dearer | Rs 9,000 | Keeps 25% | 10 orders |
+| Banda | Sells in Palm City, 40% dearer | Rs 18,000 | Keeps 30% | 25 orders |
+
+Dealers sell packs straight from the rack, one or two about every minute, and leave
+some of each product for phone orders (4, or as you choose). Siripala can grow any
+plant or none; Kumari can leave plain goods for mixing. Helpers never spend the next
+rent, stop while rent is owed, and work only while somebody is playing.
+
+`helpers.cjs` runs the work on the server; `helpers.js` shows it in the world.
+
+### Police heat
+
+The bodima shares one heat, from 0 to 100, shown beside your health and on the phone.
+Street sales raise it most, phone orders less, dealers a little. It falls by 6 a
+minute, or 12 once nothing has been sold for two minutes.
+
+| Heat | | What happens |
+|---|---|---|
+| 0 | Calm | Police only react to a sale close by |
+| 25 | Noticed | Patrols see sales from further away |
+| 50 | Watched | Dealers may be arrested; plain-clothes police now and then |
+| 75 | Hot | Both happen more often |
+| 85 | | Police set out to search the workshop |
+
+A search is announced 100 seconds ahead. They take half of the packs on the rack and
+half of the loose goods, so carry out what you can; anybody inside is chased. Bring
+the heat under 60 before they arrive and they turn back. If they find nothing, the
+heat drops to 15. The lawyer lowers it by 30 for Rs 2,500, once every 5 minutes. An
+arrested dealer is back after 5 minutes, or at once for Rs 2,000 bail. Being arrested
+yourself lowers the heat by 15. Nothing is searched while everyone is away.
+
+`heat.cjs` holds these rules; `town.js` draws the police at the door.
+
+### Growth and the story
+
+Seela Nanda owes the Harbour Mudalali Rs 200,000 in clean money, and the boarding
+house goes with it. The phone (**O**) shows the current chapter; there are ten, from
+the letter to the papers. Everything here is shared.
+
+| | Price | What it does |
+|---|---|---|
+| Laundry, Main Road (**L**) | Rs 20,000 cash | 3 machines, up to 6 for Rs 4,000 each. Rs 5,000 a load, 3 minutes, 10% is lost |
+| Sirima, laundry keeper | Rs 6,000 cash | Fills the machines for 5%, and leaves Rs 10,000 in the safe |
+| Van, parked by the workshop | Rs 20,000 clean | Anybody drives it; carries 60 packs |
+| Warehouse, Palm City (**H**) | Rs 45,000 clean | Holds 300 packs, never searched, supplies the corners |
+| Five street corners | Rs 10,000 to 40,000 clean | Sell for 50% to 100% more; the seller keeps 30% |
+
+Load the van at the storage rack with the van parked by the door, and unload it at the
+warehouse. To take a corner, stand there with the clean money and at least 10 packs in
+the warehouse, which are given away. Every 7 to 10 minutes the Mudalali's men turn up
+at one of yours: be there within 4 minutes and send them away, or win it back later for
+half the price. After the debt is paid they stay away, and the game goes on.
+
+`empire.cjs` holds the rules; `empire.js` builds the places and the van.
 
 `crews.cjs` holds the rules on the server, `premises.js` builds the yard and the
 workshop, and prices and names are in `rules.js`.

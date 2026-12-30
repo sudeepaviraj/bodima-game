@@ -2,7 +2,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),zlib=require('node:zlib');
 const rules=require('./rules.js'),{makeWallet}=require('./purse.js');
-const supers=[...rules.bikes.keys()].filter(n=>n>=rules.supers);
+const supers=[...rules.bikes.keys()].filter(n=>rules.isSuper(n));
 const data=zlib.gunzipSync(fs.readFileSync(path.join(__dirname,'supercars.bin'))),length=data.readUInt32LE(4);
 const head=JSON.parse(data.subarray(8,8+length)),body=data.subarray(8+length);
 

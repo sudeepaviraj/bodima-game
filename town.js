@@ -341,11 +341,12 @@ const bearded=!monk&&!woman&&(variant%3===0||vendor==='supplier'),curls=variant=
   crowd.push(npc);
   npc.tick=(t,eye,night,player)=>{
    const dt=last<0||last>t?0:min(.35,t-last),talking=t<wait;last=t;
-   const shared=player.trafficMaster===false?player.sharedCrowd?.[npc.id]:null;
+   if(npc.post){bx=npc.post[0];bz=npc.post[1]}
+   const shared=!npc.post&&player.trafficMaster===false?player.sharedCrowd?.[npc.id]:null;
    let going=0;
    if(shared)at=null;
    else if(!vendor&&!talking&&!npc.knocked)going=stroll(dt);
-   let x=bx,z=bz,yaw=vendor?path[0][3]:facing;
+   let x=bx,z=bz,yaw=npc.post?npc.post[2]:vendor?path[0][3]:facing;
    // Look ahead along the pavement and step around others. Offset only
    // the display position, keeping the underlying errand on its route.
    let vx=0,vz=0;
@@ -372,10 +373,10 @@ const bearded=!monk&&!woman&&(variant%3===0||vendor==='supplier'),curls=variant=
    if(shared){const f=dt>0&&hypot(npc.x-shared[0],npc.z-shared[1])<6?1-Math.exp(-dt*7):1;x=npc.x+(shared[0]-npc.x)*f;z=npc.z+(shared[1]-npc.z)*f;yaw=shared[2];going=dt>0&&hypot(x-npc.x,z-npc.z)/dt>.25&&!vendor?1:0;bx=x;bz=z;facing=yaw}
    if(npc.knocked&&Number.isFinite(npc.knockX)){x=npc.knockX;z=npc.knockZ}
    npc.x=x;npc.z=z;npc.heading=yaw;
-   const dist=hypot(eye.x-x,eye.z-z),hidden=dist>(npc.student?65:92);
+   const dist=hypot(eye.x-x,eye.z-z),hidden=!!npc.away||dist>(npc.student?65:92);
    if(parts[0].omit!==hidden)for(let q of parts)q.omit=hidden;
    npc.hidden=hidden;if(hidden)return;
-   gait+=(((vendor||npc.knocked)?0:going)-gait)*min(1,dt*6);
+   gait+=(((vendor||npc.knocked)?npc.going||0:going)-gait)*min(1,dt*6);
    let phase=(t+offset)*speed*5.88,r=gait,h=npc.student?(npc.upper?12.955:9.1):surface(x,z)+(vendor?.041:0);
    if(talking){r=0;yaw=Math.atan2((player?.x??eye.x)-x,(player?.z??eye.z)-z)}
    if(heading===undefined||dt>.5)heading=yaw;
@@ -668,6 +669,23 @@ const bearded=!monk&&!woman&&(variant%3===0||vendor==='supplier'),curls=variant=
   }
  }}
  const drawOfficer=makeOfficer(),remoteOfficers=Array.from({length:8},()=>makeOfficer());
+ // Two cars and three officers for a search of the workshop: up from Main Road,
+ // through the door, and away again.
+ const raiders=(()=>{let made;aside(()=>made={cars:[automobile(5,0x162945),automobile(5,0x162945)],feet:Array.from({length:3},()=>makeOfficer())});return made})();
+ const parked=[[40.8,5.6],[40.8,-1.5]],doorway=[[37.6,8.9],[37.8,10.2],[37.4,9.7]],posts=[[33.9,10.8],[33.9,8.2],[38.6,8.2]];
+ function raid(control,t,eye){
+  const r=control.crew?.heat?.raid,s=r?((control.now||0)-r.at)/1000:-99,shown=s>-15&&s<29&&hypot(eye.x-38,eye.z-8)<150,smooth=k=>{k=max(0,min(1,k));return k*k*(3-2*k)};
+  raiders.cars.forEach((draw,i)=>{
+   if(!shown)return draw(false);
+   const [x,z]=parked[i],come=smooth((s+15-i*.8)/8),go=smooth((s-19-(1-i)*1.2)/8);draw(true,x,-12.5+(z+12.5)*come-(z+12.5)*go,0)
+  });
+  raiders.feet.forEach((draw,i)=>{
+   const a=s+5-i*.7,b=s-10-i*.6;if(!shown||a<0||b>7)return draw(null);
+   const car=[parked[i>1?1:0][0]-1.4,parked[i>1?1:0][1]],path=[car,doorway[i],posts[i]],long=[hypot(path[1][0]-car[0],path[1][1]-car[1]),hypot(path[2][0]-path[1][0],path[2][1]-path[1][1])];
+   let d=max(0,min(1,b>0?1-b/7:a/7))*(long[0]+long[1]);const k=d>long[0]?1:0,f=k?(d-long[0])/(long[1]||1):d/(long[0]||1),u=path[k],v=path[k+1],moving=a<7||b>0;
+   const way=Math.atan2(v[0]-u[0],v[1]-u[1])+(b>0?PI:0);draw({x:u[0]+(v[0]-u[0])*f,z:u[1]+(v[1]-u[1])*f,yaw:moving?way:way+.9*sin(t*.8+i),walk:moving?t*7:0,signalling:!moving&&i===2},t)
+  })
+ }
  const threeWheelers=[0x31a266,0xdd4336,0xf7af38].map(c=>automobile(4,c));
  const cars=[automobile(0,0xc33e37,'coupe'),automobile(3,0x99cacc,'wagon')];
  const checks=Array.from({length:8},()=>[makeOfficer(),makeOfficer()]);
@@ -791,7 +809,7 @@ const bearded=!monk&&!woman&&(variant%3===0||vendor==='supplier'),curls=variant=
   }
   const officer=control.officer;
   if(officer)police(true,officer.x,officer.z,officer.yaw);else police(false);
-  drawOfficer(control.officerFoot,t);
+  drawOfficer(control.officerFoot,t);raid(control,t,eye);
   for(const [i,draw] of remoteOfficers.entries())draw(guests[i]?.policeFoot,t);
   for(let n of crowd)n.tick(t,eye,clock<300||clock>1380,control);
   for(let [k,b] of Object.entries(gear)){

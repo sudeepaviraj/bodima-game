@@ -30,7 +30,7 @@ function valleySupercars({T,MAT,rules,list,make,tile,box,rod,ball,face,label,blo
   for(const [x,z] of [[L+2.5,-24.5],[R-2.5,-24.5],[L+2.5,-29.5],[R-2.5,-29.5],[cx,-27]])bulb(x,H-.09,z,.05);
   tile(cx,cz);
   // Numbered plinth lines on the floor.
-  for(const [,x,z,yaw] of rules.bikes.slice(rules.supers)){
+  for(const [,x,z,yaw] of rules.bikes.slice(rules.supers,rules.van)){
    const side=abs(sin(yaw))>.5,a=side?5:2.5,b=side?2.5:5;
    as(MAT.stone,()=>{box(0xc9cbc9,x,.046,z,a,.012,b);box(0x24272c,x,.052,z,a-.1,.012,b-.1)})
   }
@@ -104,7 +104,7 @@ function valleySupercars({T,MAT,rules,list,make,tile,box,rod,ball,face,label,blo
   },{body,skin})
  }
  const inside=(x,z)=>x>L-.6&&x<R+.6&&z>B-.4&&z<F+2.2,showing=inside;
- const cars=[];aside(()=>{for(let i=rules.supers;i<rules.bikes.length;i++)cars.push(car(i))});
+ const cars=[];aside(()=>{for(let i=rules.supers;i<rules.van;i++)cars.push(car(i))});
  // The chase camera stays below the ceiling here.
  const covered=(x,z)=>x>L-.8&&x<R+.8&&z>B-.6&&z<F+.7;
  return {cars,inside,covered,keeper,desk}

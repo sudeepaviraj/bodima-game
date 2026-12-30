@@ -24,7 +24,7 @@ function valley(T){
  function plain(x,z,range,draw){
   const old=q,site=construction;construction=null;
   const k='plant'+floor(x/60)+','+floor(z/60)+','+(range<70?70:range<180?140:range);
-  if(!batches.has(k)){batches.set(k,make(false,false,range<70?70:range<180?140:range));q.simple=true}
+  if(!batches.has(k)){batches.set(k,make(false,false,range<70?70:range<180?140:range));q.simple=true;q.tiled=[x,z]}
   q=batches.get(k);as(MAT.leaf,draw);q=old;construction=site
  }
  // A rounded clump of foliage. High mode replaces it with individual leaves.
@@ -39,7 +39,7 @@ function valley(T){
  function tile(x,z,range=Infinity){
   if(construction){q=construction.batch;return}
   const k=floor(x/30)+','+floor(z/30)+','+range;
-  if(!batches.has(k))batches.set(k,make(false,false,range));
+  if(!batches.has(k)){batches.set(k,make(false,false,range));q.tiled=[x,z]}
   q=batches.get(k)
  }
  // Name the modelled building that High graphics shows in place of a batch.
@@ -789,6 +789,10 @@ function valley(T){
  const showroom=(typeof module!=='undefined'?require('./supercars.js'):valleySupercars)({T,MAT,rules,list,make,tile,box,rod,ball,face,label,block,as,aside,tint,surface,leaves:greenery.leaves,bulb:(...a)=>{const old=q;extras.data.lamps.push(a.slice(0,3));make(false,false,60);q.glow=true;ball(0xffedac,...a,a[3]*1.24,a[3],10,6,0);q=old},person:extras.person,crowd:extras.data.crowd});
  extras.data.cars.push(...showroom.cars);
  const premises=(typeof module!=='undefined'?require('./premises.js'):valleyPremises)({T,MAT,rules,make,box,rod,ball,face,label,block,blocks,as,aside,tile,tint,surface,net:extras.data.roadNet});
+ const customers=(typeof module!=='undefined'?require('./customers.js'):valleyCustomers)({rules,make,ball,face,tint,aside,person:extras.person,crowd:extras.data.crowd,surface,road,M});
+ const helpers=(typeof module!=='undefined'?require('./helpers.js'):valleyHelpers)({rules,make,aside,person:extras.person,road,premises});
+ const empire=(typeof module!=='undefined'?require('./empire.js'):valleyEmpire)({M,MAT,rules,make,box,rod,ball,face,label,block,as,aside,tile,surface,road,person:extras.person});extras.data.cars.push(empire.van);
+ const scenery=(typeof module!=='undefined'?require('./scenery.js'):valleyScenery)({M,box,rod,ball,block,surface,road,plain,aside,lamps:extras.data.lamps});
  const settle=new M().makeTranslation(0,-.075,.02);
  const held=Array.from({length:9},()=>[0,1,2].map(i=>{if(i<2)return vault.carried(i);const obj=make(true);snack(0,0,0);obj.omit=true;return obj}));
  const dealer=rules.dealer;
@@ -839,7 +843,8 @@ function valley(T){
   }
   for(let f of animations)f(t);
   sky.matrix.makeTranslation(...camera.position.toArray());
-  premises.carry(fleet,t);premises.update(t,control,(this.epoch||0)+t*1000);
+  if(control)control.now=(this.epoch||0)+t*1000;
+  premises.carry(fleet,t);premises.update(t,control,(this.epoch||0)+t*1000);customers.update(t,control,(this.epoch||0)+t*1000);helpers.update(t,control,(this.epoch||0)+t*1000);empire.update(t,control,(this.epoch||0)+t*1000);
   for(const v of fleet){
    const driver=v.driver!=null&&control.peers?.get(v.driver);
    const follow=driver?.riding&&driver.vehicle===v.num;
@@ -1002,8 +1007,29 @@ function valley(T){
   else ball(0xffed9a,0,.91,.94,.16,.16,.08);
   return lamp
  });
+ // Join the many small ground and street batches into larger ones: the same shapes
+ // in far fewer draw calls. Batches that were never used go away altogether.
+ {
+  const joined=new Map(),reach=r=>[70,105,140,205].find(v=>r<=v)??r;
+  for(const b of list){
+   if(!b.tiled||!b.idx.length||b.texture||b.swap||b.building||b.dynamic)continue;
+   const [x,z]=b.tiled,k=[floor(x/60),floor(z/60),reach(b.range),b.ground,b.paving,b.simple,b.glow,b.close,b.shadow,b.gloss,b.fog].join(),to=joined.get(k);
+   if(!to){joined.set(k,b);b.range=reach(b.range);continue}
+   (to.parts??=[to]).push(b);b.gone=true
+  }
+  // An empty batch may still mark where a modelled building stands.
+  const kept=list.filter(b=>!b.gone&&(b.idx.length||b.dynamic||b.look||b.frame));list.length=0;for(const b of kept)list.push(b)
+ }
  for(let b of list){
-  b.xyz=Float32Array.from(b.xyz);b.colors=Uint8Array.from(b.colors);b.idx=Uint32Array.from(b.idx);b.uv=Float32Array.from(b.uv);b.norm=Int8Array.from(b.norm);b.kind=Uint8Array.from(b.kind);
+  const all=(Type,key)=>{
+   if(!b.parts)return Type.from(b[key]);
+   const out=new Type(b.parts.reduce((n,p)=>n+p[key].length,0));let at=0,base=0;
+   for(const p of b.parts){const from=p[key];if(key==='idx'){for(let i=0;i<from.length;i++)out[at+i]=from[i]+base;base+=p.corners}else out.set(from,at);at+=from.length}
+   return out
+  };
+  for(const p of b.parts||[])p.corners=p.xyz.length/3;
+  const made={idx:all(Uint32Array,'idx'),xyz:all(Float32Array,'xyz'),colors:all(Uint8Array,'colors'),uv:all(Float32Array,'uv'),norm:all(Int8Array,'norm'),kind:all(Uint8Array,'kind')};
+  Object.assign(b,made);b.parts=null;
   b.sphere=new T.Sphere();new T.Box3().setFromArray(b.xyz).getBoundingSphere(b.sphere)
  }
  // Shared roadsters use one geometry with individual paint and world transforms.
@@ -1034,12 +1060,12 @@ function valley(T){
  // Keep loose grass off roads, buildings, paving and the water's edge.
  const plazas=[[5,338,36],[0,-342,38],[352,-12,37],[-345,-12,37]];
  function turf(x,z){
-  if(x>2325||max(abs(x)*(x<0?1:0),abs(z))>414||roofed(x,z)||vault.inside(x,z)||showroom.inside(x,z)||premises.inside(x,z)||abs(x)<3.4&&z>-8.6&&z<21.6||plan.reserve(x,z)||bay.bay(x,z)||river(x,z)<13||road(x,z,.62)||plazas.some(a=>hypot(x-a[0],z-a[1])<a[2]))return null;
+  if(x>2325||max(abs(x)*(x<0?1:0),abs(z))>414||roofed(x,z)||vault.inside(x,z)||showroom.inside(x,z)||premises.inside(x,z)||empire.inside(x,z)||abs(x)<3.4&&z>-8.6&&z<21.6||plan.reserve(x,z)||bay.bay(x,z)||river(x,z)<13||road(x,z,.62)||plazas.some(a=>hypot(x-a[0],z-a[1])<a[2]))return null;
   const y=floorY(x,z),c=gColor(x,z,y);
   if((c>>8&255)-(c>>16)<6||collisionGrid.get(floor(x/collisionCell)+','+floor(z/collisionCell))?.blocks.some(b=>x>b[0]-.12&&x<b[2]+.12&&z>b[1]-.12&&z<b[3]+.12))return null;
   return y
  }
- return {vault,showroom,premises,greenery,turf,remoteModels,dogs,dealer,fleet,plan,outsideBounds,bay,list,sky,bike,can,tilt,update,surfaceAt,road,district,east,west,stores,routes,land,destructibleBuildings,...extras.data}
+ return {vault,showroom,premises,customers,helpers,empire,scenery,greenery,turf,remoteModels,dogs,dealer,fleet,plan,outsideBounds,bay,list,sky,bike,can,tilt,update,surfaceAt,road,district,east,west,stores,routes,land,destructibleBuildings,...extras.data}
 }
 if(typeof module!=='undefined')module.exports=valley;
 
@@ -1137,6 +1163,12 @@ function valleyMap(g,land,p,yaw,near,mini,riding,west=false){
  for(const [x,z] of valleyRules.pumps)poi(x,z,'F','#147467');
  for(const s of valleyRules.stops)poi(s.x,s.z,'T','#b4690c');
  poi(land.dealer.x,land.dealer.z,'V','#4a316a');poi(36.2,-27,'S','#8a1c22');poi(...valleyRules.workshop.door,'W','#7a5a12');poi(2453,-99,'Y','#142e66');
+ const L=valleyRules.big;poi(L.laundry.x,L.laundry.z,'L','#1d6f78');poi(L.store.x,L.store.z,'H','#4b4f55');
+ if(!mini){if(west)label('Warehouse',X(L.store.x),Z(L.store.z)+24,15);else if(near)label('Laundry',X(L.laundry.x),Z(L.laundry.z)+22,13)}
+ const b=land.big;if(b)for(const [i,q] of L.corners.entries()){const own=b.corners.some(k=>k.id===i),hot=b.contest?.id===i;if(b.debt>0||own)poi(q.x,q.z,hot?'!':own?'★':'M',hot?'#d0342c':own?'#2f8f4e':'#5b2330')}
+ for(const [name,x,z] of land.dealers||[])poi(x,z,'D','#7b3f98');
+ // Customers who are waiting for an order, or soon will be.
+ for(const o of land.orders||[]){const [name,x,z]=valleyRules.places[o.place];poi(x,z,'C','#0f7a5c');if(!mini&&(near||west||Math.hypot(x,z)>70))label(valleyRules.customers[o.who].name,X(x),Z(z)-20,16)}
  if(near&&!mini){label('Valley Motors',X(30),Z(-2),15);label('Valley Supercars',X(36),Z(-34),15)}
  const goal=land.trip||land.destination;
  if(goal){

@@ -247,11 +247,15 @@ function software(canvas,list,transparent=false){
 function renderWorld(T,canvas,terrain,renderer,view,house){
  // A single projection and depth buffer. All the housemates, their props,
  // the cat and the street share the same coordinates on both renderers.
- const list=house.concat(terrain.list),scene=new T.Scene(),shared={},fogColor=[185,209,212];
+ const list=house.concat(terrain.list),scene=new T.Scene(),steady=new T.Vector3(),shared={},fogColor=[185,209,212];
  const effects=renderer?(typeof module!=='undefined'?require('./lighting.js'):valleyLighting)(T,renderer,scene,view,terrain):null;
  terrain.graphics=effects?.supported?'WebGL 2':renderer?'WebGL':'Software';
  const sun={value:1},gold={value:0},haze={value:new T.Vector3()};
  terrain.sky.dynamic=false;
+ // Every matrix is set below, so three.js need not walk all objects for each pass.
+ scene.matrixWorldAutoUpdate=false;
+ // Nearest first, ground and sky last, so that hidden pixels are never shaded.
+ renderer?.setOpaqueSort((a,b)=>a.renderOrder-b.renderOrder||a.z-b.z||a.id-b.id);
  // A tileable coarse and fine grain shared by all the near road patches.
  const grit=document.createElement('canvas');grit.width=grit.height=512;
  const ctx=grit.getContext('2d');
@@ -333,7 +337,7 @@ function renderWorld(T,canvas,terrain,renderer,view,house){
    mat=effects.material(b,paper,{sun,gold,haze});
    if(!paper||b.paving)shared[key]=mat
   }
-  const m=b.mesh=new T.Mesh(geo,mat);m.matrixAutoUpdate=false;m.userData.noShadow=!!(b.shadow||b.close||b.sky||b.glow||b.texture&&!b.house);m.userData.radius=b.sphere?.radius||0;m.userData.moving=!!b.dynamic;scene.add(m)
+  const m=b.mesh=new T.Mesh(geo,mat);m.matrixAutoUpdate=false;m.renderOrder=b.sky?9:b.ground||b.paving?5:0;m.userData.noShadow=!!(b.shadow||b.close||b.sky||b.glow||b.texture&&!b.house);m.userData.radius=b.sphere?.radius||0;m.userData.moving=!!b.dynamic;scene.add(m)
  }
  const soft=renderer?null:software(canvas,list);
  const houseCentre=new T.Vector3(0,1.5,8);let w=0,h=0;
@@ -354,7 +358,7 @@ function renderWorld(T,canvas,terrain,renderer,view,house){
    view.aspect=innerWidth/innerHeight;view.fov=view.aspect<1?81:66;view.far=1100;view.updateProjectionMatrix();moving=true
   }
   view.updateMatrixWorld();
-  const eye=view.position,far=eye.distanceToSquared(houseCentre)>1250;
+  const eye=view.position,far=Math.hypot(Math.max(0,Math.abs(eye.x)-2.7),Math.max(0,Math.abs(eye.z-8.7)-12.1))>20;
   let hidden=false;
   if(eye.y<3&&Math.abs(eye.x)<2.48&&eye.z> -3.19&&eye.z<20.7){
    frustum.setFromProjectionMatrix(pv.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse));
@@ -366,8 +370,10 @@ function renderWorld(T,canvas,terrain,renderer,view,house){
    if(renderer){
     let m=q.mesh;
     const rich=effects.real&&!low,reach=rich?Math.min(q.range,effects.real.REACH):Math.min(q.range,234);
-    m.visible=!q.skip&&!q.omit&&!(rich&&(q.simple||q.orb||q.swap&&(q.swap===2?effects.real.built:q.prop?effects.real.props:q.livery!==undefined?effects.real.supers:effects.real.rides)))&&(!q.fog||q.dynamic||q.sphere.center.distanceTo(view.position)<reach+q.sphere.radius);
-    if(m.visible){m.matrix.copy(q.matrix);if(q.shift&&rich&&(q.shift.home?effects.real.built:effects.real.rides)){const [sx,sy,sz,size=1]=q.shift;m.matrix.multiply(nudge.makeScale(size,size,size).setPosition(sx,sy,sz))}m.matrixWorldNeedsUpdate=true}
+    m.visible=q.idx.length>0&&!q.skip&&!q.omit&&!(rich&&(q.simple||q.orb||q.swap&&(q.swap===2?effects.real.built:q.prop?effects.real.props:q.livery!==undefined?effects.real.supers:effects.real.rides)))&&(!q.fog||q.dynamic||q.sphere.center.distanceTo(view.position)<reach+q.sphere.radius);
+    // Anything smaller than a couple of pixels is not worth a draw call.
+    if(m.visible&&!q.sky&&!q.ground&&q.sphere){const at=q.dynamic?steady.setFromMatrixPosition(q.matrix):q.sphere.center;if(q.sphere.radius<at.distanceTo(eye)*(q.dynamic?.0042:.0035))m.visible=false}
+    if(m.visible&&(q.dynamic||q.shift||q.sky||!q.placed)){q.placed=true;m.matrix.copy(q.matrix);if(q.shift&&rich&&(q.shift.home?effects.real.built:effects.real.rides)){const [sx,sy,sz,size=1]=q.shift;m.matrix.multiply(nudge.makeScale(size,size,size).setPosition(sx,sy,sz))}m.matrixWorld.copy(m.matrix)}
    }
   }
   if(renderer)effects.draw(w,h,day,warm,hidden);else soft.draw(view,moving,!low)
